@@ -748,6 +748,7 @@ export default function UsersManagementPage() {
                   const subStatusText = formatSubStatus(user);
                   const deletable = canDeleteUser(user);
                   const isSelected = selectedIds.has(user._id);
+                  const shops = getAccessibleShops(user);
 
                   return (
                     <tr
@@ -814,24 +815,23 @@ export default function UsersManagementPage() {
 
                       {/* Shops (access list) */}
                       <td className="py-3.5 px-5 font-semibold text-slate-700">
-                        {(() => {
-                          const shops = getAccessibleShops(user);
-                          if (shops.length === 0) {
-                            return <span className="text-slate-400 font-normal">N/A</span>;
-                          }
-                          return (
-                            <div className="space-y-1">
-                              {shops.map((shop, idx) => (
-                                <div key={shop.shopId || `${shop.name}-${idx}`} className="leading-snug">
-                                  <span className="text-slate-800">{shop.name}</span>{' '}
-                                  <span className="text-slate-500 font-normal">
-                                    ({shop.ownerName})
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          );
-                        })()}
+                        <div className="mb-1 text-[10px] font-semibold text-sky-700">
+                          {shops.length} {shops.length === 1 ? 'shop' : 'shops'}
+                        </div>
+                        {shops.length === 0 ? (
+                          <span className="text-slate-400 font-normal">N/A</span>
+                        ) : (
+                          <div className="space-y-1">
+                            {shops.map((shop, idx) => (
+                              <div key={shop.shopId || `${shop.name}-${idx}`} className="leading-snug">
+                                <span className="text-slate-800">{shop.name}</span>{' '}
+                                <span className="text-slate-500 font-normal">
+                                  ({shop.ownerName})
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                         {user.phone && (
                           <div className="text-slate-400 text-[11px] font-normal mt-1">{user.phone}</div>
                         )}
