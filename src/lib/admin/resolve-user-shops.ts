@@ -5,27 +5,18 @@ export type AccessibleShop = {
   access: 'owner' | 'staff';
 };
 
+/** Loose document shape so Mongo `WithId<Document>` arrays type-check. */
+type AnyDoc = Record<string, any>;
+
 /**
  * Build a map of userId → shops the user owns or can access as staff.
  * Owner name is resolved from the users list (or shop owner_user_id).
  */
 export function buildUserShopsMap(input: {
-  users: Array<{
-    _id: unknown;
-    name?: string;
-    full_name?: string;
-    role?: string;
-    owner_id?: unknown;
-    legacy_owner_id?: unknown;
-  }>;
-  shops: Array<{
-    _id: unknown;
-    name?: string;
-    owner_user_id?: unknown;
-    user_id?: unknown;
-  }>;
-  userRoles: Array<{ user_id?: unknown; role_id?: unknown }>;
-  roles: Array<{ _id: unknown; owner_id?: unknown }>;
+  users: AnyDoc[];
+  shops: AnyDoc[];
+  userRoles: AnyDoc[];
+  roles: AnyDoc[];
 }): Map<string, AccessibleShop[]> {
   const userNameById = new Map<string, string>();
   for (const user of input.users) {
@@ -34,12 +25,12 @@ export function buildUserShopsMap(input: {
     userNameById.set(id, user.name || user.full_name || 'Unknown');
   }
 
-  const shopById = new Map<string, (typeof input.shops)[number]>();
+  const shopById = new Map<string, AnyDoc>();
   for (const shop of input.shops) {
     if (shop._id) shopById.set(shop._id.toString(), shop);
   }
 
-  const roleById = new Map<string, (typeof input.roles)[number]>();
+  const roleById = new Map<string, AnyDoc>();
   for (const role of input.roles) {
     if (role._id) roleById.set(role._id.toString(), role);
   }
@@ -58,11 +49,7 @@ export function buildUserShopsMap(input: {
 
   const result = new Map<string, AccessibleShop[]>();
 
-  const pushShop = (
-    userId: string,
-    shop: (typeof input.shops)[number],
-    access: 'owner' | 'staff'
-  ) => {
+  const pushShop = (userId: string, shop: AnyDoc, access: 'owner' | 'staff') => {
     const shopId = shop._id?.toString();
     if (!shopId) return;
 
