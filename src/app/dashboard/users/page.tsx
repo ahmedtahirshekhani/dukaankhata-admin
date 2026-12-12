@@ -44,6 +44,13 @@ export interface UserComment {
   author?: string;
 }
 
+interface AccessibleShop {
+  shopId?: string;
+  name: string;
+  ownerName: string;
+  access?: 'owner' | 'staff';
+}
+
 interface User {
   _id: string;
   name: string;
@@ -51,6 +58,7 @@ interface User {
   role: string;
   status: string;
   shopName: string;
+  shops?: AccessibleShop[];
   phone?: string;
   subscription: {
     plan: string;
@@ -403,6 +411,14 @@ export default function UsersManagementPage() {
     return formatDisplayDate(date);
   };
 
+  const getAccessibleShops = (user: User): AccessibleShop[] => {
+    if (user.shops && user.shops.length > 0) return user.shops;
+    if (user.shopName && user.shopName !== 'Dukaan Store') {
+      return [{ name: user.shopName, ownerName: user.name || 'Unknown' }];
+    }
+    return [];
+  };
+
   const canDeleteUser = (user: User) =>
     canDeleteMerchant({
       role: user.role,
@@ -529,7 +545,7 @@ export default function UsersManagementPage() {
                 : sortBy === 'createdAt'
                   ? 'Created At'
                   : sortBy === 'shopName'
-                    ? 'Shop Name'
+                    ? 'Shops'
                     : sortBy === 'expiry'
                       ? 'Subscription Expiry'
                       : sortBy === 'revenue'
@@ -657,7 +673,7 @@ export default function UsersManagementPage() {
                   onClick={() => handleSort('shopName')}
                   className="py-3.5 px-5 cursor-pointer hover:text-slate-900 transition"
                 >
-                  <span>Shop Name</span>
+                  <span>Shops</span>
                   {renderSortIcon('shopName')}
                 </th>
                 <th className="py-3.5 px-5">Account Status</th>
@@ -796,11 +812,28 @@ export default function UsersManagementPage() {
                         </div>
                       </td>
 
-                      {/* Shop Name */}
+                      {/* Shops (access list) */}
                       <td className="py-3.5 px-5 font-semibold text-slate-700">
-                        {user.shopName || 'N/A'}
+                        {(() => {
+                          const shops = getAccessibleShops(user);
+                          if (shops.length === 0) {
+                            return <span className="text-slate-400 font-normal">N/A</span>;
+                          }
+                          return (
+                            <div className="space-y-1">
+                              {shops.map((shop, idx) => (
+                                <div key={shop.shopId || `${shop.name}-${idx}`} className="leading-snug">
+                                  <span className="text-slate-800">{shop.name}</span>{' '}
+                                  <span className="text-slate-500 font-normal">
+                                    ({shop.ownerName})
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })()}
                         {user.phone && (
-                          <div className="text-slate-400 text-[11px] font-normal">{user.phone}</div>
+                          <div className="text-slate-400 text-[11px] font-normal mt-1">{user.phone}</div>
                         )}
                       </td>
 
@@ -1187,9 +1220,15 @@ export default function UsersManagementPage() {
                 <span className="text-slate-500 font-medium">User ID:</span>
                 <span className="font-mono text-slate-600 text-[10px]">{userToDelete._id}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500 font-medium">Shop Name:</span>
-                <span className="font-semibold text-slate-800">{userToDelete.shopName || 'N/A'}</span>
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-500 font-medium shrink-0">Shops:</span>
+                <span className="font-semibold text-slate-800 text-right">
+                  {getAccessibleShops(userToDelete).length > 0
+                    ? getAccessibleShops(userToDelete)
+                        .map((s) => `${s.name} (${s.ownerName})`)
+                        .join(', ')
+                    : 'N/A'}
+                </span>
               </div>
             </div>
 
@@ -1243,7 +1282,13 @@ export default function UsersManagementPage() {
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 mt-0.5">
                     <span className="font-bold text-slate-800">{commentsUser.name}</span>
                     <span>•</span>
-                    <span className="text-slate-600">{commentsUser.shopName || 'No Shop'}</span>
+                    <span className="text-slate-600">
+                      {getAccessibleShops(commentsUser).length > 0
+                        ? getAccessibleShops(commentsUser)
+                            .map((s) => `${s.name} (${s.ownerName})`)
+                            .join(', ')
+                        : 'No Shop'}
+                    </span>
                     {commentsUser.phone && (
                       <>
                         <span>•</span>

@@ -3,6 +3,7 @@ import { getDatabase, COLLECTIONS } from '@/lib/db/mongodb';
 import { cookies } from 'next/headers';
 import { verifyToken } from '@/lib/auth';
 import { buildUsersListPipeline, parseUsersQueryParams } from '@/lib/admin/users-pipeline';
+import { enrichUsersWithAccessibleShops } from '@/lib/admin/enrich-user-shops';
 
 export async function GET(request: Request) {
   try {
@@ -35,6 +36,8 @@ export async function GET(request: Request) {
       const [corrected] = await db.collection(COLLECTIONS.CURRENT_USERS).aggregate(correctedPipeline).toArray();
       users = corrected?.data ?? [];
     }
+
+    users = await enrichUsersWithAccessibleShops(users);
 
     return NextResponse.json({
       success: true,

@@ -80,6 +80,8 @@ export function buildUsersListPipeline(params: UsersQueryParams, now: Date) {
       { email: regex },
       { phone: regex },
       { shopName: regex },
+      { 'shops.name': regex },
+      { 'shops.ownerName': regex },
       { 'comments.text': regex },
     ];
   }
@@ -185,11 +187,19 @@ export function buildUsersListPipeline(params: UsersQueryParams, now: Date) {
           {
             $project: {
               _id: { $toString: '$_id' },
+              originalUserId: {
+                $cond: [
+                  { $ifNull: ['$originalUserId', false] },
+                  { $toString: '$originalUserId' },
+                  { $toString: '$_id' },
+                ],
+              },
               name: { $ifNull: ['$name', 'Store Merchant'] },
               email: 1,
               role: { $ifNull: ['$role', 'user'] },
               status: { $ifNull: ['$status', 'active'] },
-              shopName: { $ifNull: ['$shopName', 'Dukaan Store'] },
+              shopName: { $ifNull: ['$shopName', ''] },
+              shops: { $ifNull: ['$shops', []] },
               phone: { $ifNull: ['$phone', ''] },
               subscription: {
                 plan: '$subPlan',

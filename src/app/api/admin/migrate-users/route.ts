@@ -4,6 +4,7 @@ import { verifyToken } from '@/lib/auth';
 import { getDatabase, COLLECTIONS } from '@/lib/db/mongodb';
 import { getSourceDatabase, SOURCE_COLLECTIONS } from '@/lib/db/source-mongodb';
 import { PENDING_PAYMENT_STATUSES } from '@/lib/subscriptions';
+import { buildUserShopsMap } from '@/lib/admin/resolve-user-shops';
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
 
@@ -65,39 +66,88 @@ export async function POST(request: Request) {
     const userIdStrings = allUsers.map((u) => u._id.toString());
     const userEmails = allUsers.map((u) => u.email).filter(Boolean);
 
-    const [allShops, allSubscriptions, orderStats, existingDocs, sourceDeletedLeads] = await Promise.all([
-      sourceDb.collection(SOURCE_COLLECTIONS.SHOPS).find({
-        $or: [
-          { owner_user_id: { $in: [...userIds, ...userIdStrings] } },
-          { user_id: { $in: [...userIds, ...userIdStrings] } },
-          { _id: { $in: userIds } },
-        ],
-      }).toArray(),
-      sourceDb.collection(SOURCE_COLLECTIONS.SUBSCRIPTIONS).find({
-        $or: [
-          { user_id: { $in: [...userIds, ...userIdStrings] } },
-          { email: { $in: userEmails } },
-        ],
-      }).sort({ created_at: -1 }).toArray(),
-      sourceDb.collection('orders').aggregate([
-        {
-          $group: {
-            _id: { $toString: '$user_id' },
-            totalOrders: { $sum: 1 },
-            totalRevenue: { $sum: { $ifNull: ['$total_amount', '$amount', 0] } },
-          },
-        },
-      ]).toArray(),
-      adminDb.collection(COLLECTIONS.CURRENT_USERS).find({}).toArray(),
-      sourceDb.collection('leads_deleted').find({}).toArray(),
-    ]);
+    const [ownedShops, allUserRoles, allSubscriptions, orderStats, existingDocs, sourceDeletedLeads] =
+      await Promise.all([
+        sourceDb
+          .collection(SOURCE_COLLECTIONS.SHOPS)
+          .find({
+            $or: [
+              { owner_user_id: { $in: [...userIds, ...userIdStrings] } },
+              { user_id: { $in: [...userIds, ...userIdStrings] } },
+              { _id: { $in: userIds } },
+            ],
+          })
+          .toArray(),
+        sourceDb
+          .collection(SOURCE_COLLECTIONS.USER_ROLES)
+          .find({ user_id: { $in: [...userIds, ...userIdStrings] } })
+          .toArray(),
+        sourceDb
+          .collection(SOURCE_COLLECTIONS.SUBSCRIPTIONS)
+          .find({
+            $or: [
+              { user_id: { $in: [...userIds, ...userIdStrings] } },
+              { email: { $in: userEmails } },
+            ],
+          })
+          .sort({ created_at: -1 })
+          .toArray(),
+        sourceDb
+          .collection('orders')
+          .aggregate([
+            {
+              $group: {
+                _id: { $toString: '$user_id' },
+                totalOrders: { $sum: 1 },
+                totalRevenue: { $sum: { $ifNull: ['$total_amount', '$amount', 0] } },
+              },
+            },
+          ])
+          .toArray(),
+        adminDb.collection(COLLECTIONS.CURRENT_USERS).find({}).toArray(),
+        sourceDb.collection('leads_deleted').find({}).toArray(),
+      ]);
 
-    const shopMap = new Map<string, any>();
-    for (const shop of allShops) {
-      if (shop.owner_user_id) shopMap.set(shop.owner_user_id.toString(), shop);
-      if (shop.user_id) shopMap.set(shop.user_id.toString(), shop);
-      if (shop._id) shopMap.set(shop._id.toString(), shop);
+    const roleIds = allUserRoles.map((ur) => ur.role_id).filter(Boolean);
+    const allRoles =
+      roleIds.length > 0
+        ? await sourceDb
+            .collection(SOURCE_COLLECTIONS.ROLES)
+            .find({ _id: { $in: roleIds } })
+            .toArray()
+        : [];
+
+    const roleShopIds = allRoles
+      .map((r) => r.owner_id)
+      .filter(Boolean)
+      .map((id) => id.toString());
+    const legacyShopIds = allUsers
+      .filter((u) => (u.role || '').toLowerCase() === 'staff')
+      .map((u) => (u.owner_id || u.legacy_owner_id)?.toString())
+      .filter((id): id is string => !!id);
+    const staffShopIds = Array.from(new Set([...roleShopIds, ...legacyShopIds]));
+    const ownedShopIdSet = new Set(ownedShops.map((s) => s._id?.toString()).filter(Boolean));
+    const missingStaffShopIds = staffShopIds.filter((id) => !ownedShopIdSet.has(id));
+
+    let staffShops: any[] = [];
+    if (missingStaffShopIds.length > 0) {
+      const { ObjectId } = await import('mongodb');
+      const objectIds = missingStaffShopIds
+        .filter((id) => ObjectId.isValid(id))
+        .map((id) => new ObjectId(id));
+      staffShops = await sourceDb
+        .collection(SOURCE_COLLECTIONS.SHOPS)
+        .find({ _id: { $in: objectIds } })
+        .toArray();
     }
+
+    const allShops = [...ownedShops, ...staffShops];
+    const userShopsMap = buildUserShopsMap({
+      users: allUsers,
+      shops: allShops,
+      userRoles: allUserRoles,
+      roles: allRoles,
+    });
 
     const subMap = new Map<string, any[]>();
     for (const sub of allSubscriptions) {
@@ -132,7 +182,11 @@ export async function POST(request: Request) {
       const userIdStr = user._id.toString();
       const userEmail = user.email || '';
 
-      const shopDoc = shopMap.get(userIdStr);
+      const accessibleShops = userShopsMap.get(userIdStr) || [];
+      const primaryShop = accessibleShops.find((s) => s.access === 'owner') || accessibleShops[0];
+      const shopDoc = primaryShop
+        ? allShops.find((s) => s._id?.toString() === primaryShop.shopId)
+        : undefined;
       const userSubs = subMap.get(userIdStr) || (userEmail ? subMap.get(userEmail) : []) || [];
       const effectiveSub = pickEffectiveSubscription(userSubs);
       const orderStat = orderStatMap.get(userIdStr) || { totalOrders: 0, totalRevenue: 0 };
@@ -151,6 +205,7 @@ export async function POST(request: Request) {
         user.subscription?.expiresAt || null;
       const subAmount = effectiveSub?.amount || 0;
       const subBillingCycle = effectiveSub?.billing_cycle || null;
+      const primaryShopName = primaryShop?.name || user.shopName || '';
 
       const existingDoc = existingDocMap.get(userIdStr) || (userEmail ? existingDocMap.get(userEmail) : null);
 
@@ -160,11 +215,12 @@ export async function POST(request: Request) {
           insertOne: {
             document: {
               originalUserId: user._id,
-              name: user.name || user.full_name || shopDoc?.name || 'Unknown',
+              name: user.name || user.full_name || primaryShopName || 'Unknown',
               email: userEmail,
               role: user.role || 'user',
               status: user.status || 'active',
-              shopName: shopDoc?.name || user.shopName || 'Dukaan Store',
+              shopName: primaryShopName,
+              shops: accessibleShops,
               phone: resolvedPhone,
               address:
                 shopDoc?.address || shopDoc?.company_address ||
@@ -199,11 +255,12 @@ export async function POST(request: Request) {
         const updateFields: any = {
           monthlyRevenue: orderStat.totalRevenue,
           totalTransactions: orderStat.totalOrders,
+          shops: accessibleShops,
+          shopName: primaryShopName,
           updatedAt: new Date(),
         };
 
         if (user.name && user.name !== 'Unknown') updateFields.name = user.name;
-        if (shopDoc?.name) updateFields.shopName = shopDoc.name;
         if (resolvedPhone) updateFields.phone = resolvedPhone;
         if (shopDoc?.address) updateFields.address = shopDoc.address;
         if (shopDoc?.city) updateFields.city = shopDoc.city;

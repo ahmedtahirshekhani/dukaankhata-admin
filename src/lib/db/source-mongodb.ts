@@ -56,5 +56,7 @@ export const SOURCE_COLLECTIONS = {
   USERS: 'users',
   SUBSCRIPTIONS: 'subscriptions',
   SHOPS: 'shops',
+  USER_ROLES: 'user_roles',
+  ROLES: 'roles',
   WHATSAPP_LOGS: 'whatsapp_logs',
 } as const;
