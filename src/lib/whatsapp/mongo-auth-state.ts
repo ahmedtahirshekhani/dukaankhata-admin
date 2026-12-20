@@ -85,6 +85,8 @@ export async function migrateLocalAuthFolderIfPresent(sessionId: string): Promis
     if (ops.length > 0) {
       await col.bulkWrite(ops, { ordered: false });
       console.log(`[WA Auth] Successfully migrated ${ops.length} auth keys from local .whatsapp-auth to MongoDB!`);
+      // One-shot: never re-import this folder after Mongo is wiped (logout / expired session).
+      await archiveLocalAuthFolder();
       return true;
     }
   } catch (err) {
@@ -93,9 +95,25 @@ export async function migrateLocalAuthFolderIfPresent(sessionId: string): Promis
   return false;
 }
 
+/** Move `.whatsapp-auth` aside so a dead session cannot be re-imported after logout. */
+export async function archiveLocalAuthFolder(): Promise<void> {
+  try {
+    const fs = await import('fs');
+    const path = await import('path');
+    const folder = path.join(process.cwd(), '.whatsapp-auth');
+    if (!fs.existsSync(folder)) return;
+    const archived = path.join(process.cwd(), `.whatsapp-auth.archived-${Date.now()}`);
+    fs.renameSync(folder, archived);
+    console.log(`[WA Auth] Archived local auth folder to ${path.basename(archived)}`);
+  } catch (err) {
+    console.warn('[WA Auth] Could not archive local auth folder:', err);
+  }
+}
+
 export async function clearStoredAuth(sessionId: string): Promise<void> {
   const col = await authCollection();
   await col.deleteMany({ sessionId });
+  await archiveLocalAuthFolder();
 }
 
 export async function useMongoAuthState(
@@ -192,7 +210,8 @@ export async function useMongoAuthState(
     state,
     saveCreds,
     flush: async () => {
-      while (pending.size > 0) {
+      const deadline = Date.now() + 8_000;
+      while (pending.size > 0 && Date.now() < deadline) {
         await Promise.allSettled([...pending]);
       }
     },

@@ -55,7 +55,8 @@ export const SAFETY = {
 };
 
 const PKT_OFFSET_MS = 5 * 60 * 60 * 1000; // Asia/Karachi = UTC+5, no DST
-const LOCK_MS = 58_000;
+const LOCK_MS = 90_000;
+const CLAIM_STALE_MS = 2 * 60 * 1000;
 
 function pktNow(d = new Date()) {
   return new Date(d.getTime() + PKT_OFFSET_MS); // use getUTC* on this
@@ -82,7 +83,7 @@ const rand = (min: number, max: number) => Math.floor(Math.random() * (max - min
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 export type CampaignStatus = 'running' | 'paused' | 'completed' | 'cancelled';
-export type RecipientStatus = 'pending' | 'sent' | 'failed' | 'skipped';
+export type RecipientStatus = 'pending' | 'sending' | 'sent' | 'failed' | 'skipped';
 
 export interface CampaignRecipient {
   id?: string | null;
@@ -193,7 +194,7 @@ function toProgress(c: any | null): CampaignProgress {
     batchCooldownTotalSec: c.batchCooldownTotalSec || 0,
     currentBatchNumber: Math.floor((c.sent || 0) / (c.batchSize || 10)) + 1,
     batchStatusText: c.batchStatusText || '',
-    waitReason: countdownSec > 0 ? c.waitReason || null : null,
+    waitReason: c.waitReason || null,
     pauseReason: c.pauseReason || null,
     resultMessage: c.resultMessage || null,
     resultType: c.resultType || null,
@@ -531,6 +532,7 @@ export async function tickCampaign(): Promise<CampaignProgress> {
   }
 
   // Atomic lock — only one tick may send at a time across all instances.
+  const lockId = new ObjectId().toString();
   const locked = await col.findOneAndUpdate(
     {
       _id: camp._id,
@@ -540,7 +542,7 @@ export async function tickCampaign(): Promise<CampaignProgress> {
         { $or: [{ nextSendAt: null }, { nextSendAt: { $lte: now } }] },
       ],
     },
-    { $set: { lockUntil: new Date(now.getTime() + LOCK_MS) } },
+    { $set: { lockUntil: new Date(now.getTime() + LOCK_MS), lockId } },
     { returnDocument: 'after' }
   );
   if (!locked) return getCurrentCampaignProgress();
@@ -549,13 +551,22 @@ export async function tickCampaign(): Promise<CampaignProgress> {
     await processNextRecipient(locked);
   } catch (err: any) {
     console.error('[WA Campaign] tick error:', err);
-    await col.updateOne({ _id: locked._id }, { $set: { nextSendAt: new Date(Date.now() + 30_000), waitReason: `Error: ${err?.message || 'unknown'} — retrying in 30s` } });
+    await col.updateOne(
+      { _id: locked._id, status: 'running', lockId },
+      { $set: { nextSendAt: new Date(Date.now() + 30_000), waitReason: `Error: ${err?.message || 'unknown'} — retrying in 30s` } }
+    );
   } finally {
-    await col.updateOne({ _id: locked._id }, { $set: { lockUntil: null, updatedAt: new Date() } });
+    await col.updateOne({ _id: locked._id, lockId }, { $set: { lockUntil: null, lockId: null, updatedAt: new Date() } });
   }
 
   const fresh = await col.findOne({ _id: locked._id }, { projection: { recipients: 0 } });
   return toProgress(fresh);
+}
+
+async function updateOwnedCampaign(col: any, camp: any, set: Record<string, any>, inc?: Record<string, number>) {
+  const filter: Record<string, any> = { _id: camp._id, status: 'running' };
+  if (camp.lockId) filter.lockId = camp.lockId;
+  await col.updateOne(filter, { $set: set, ...(inc && Object.keys(inc).length ? { $inc: inc } : {}) });
 }
 
 async function processNextRecipient(camp: any) {
@@ -566,16 +577,32 @@ async function processNextRecipient(camp: any) {
   const set: Record<string, any> = {};
   const inc: Record<string, number> = {};
   let idx: number = camp.cursor || 0;
+  const originalCursor = idx;
   const repeatCutoff = new Date(Date.now() - SAFETY.repeatCooldownDays * 24 * 60 * 60 * 1000);
 
   // 1. Fast-forward over recipients we must not message (no WhatsApp traffic generated).
   for (let guard = 0; idx < recipients.length && guard < 200; guard++) {
     const r = recipients[idx];
     const clean = formatWhatsAppPhone(r.phone);
+    if (r.status === 'sent' || r.status === 'failed' || r.status === 'skipped') {
+      idx++;
+      continue;
+    }
     if (!clean || clean.length < 10) {
       set[`recipients.${idx}.status`] = 'failed';
       set[`recipients.${idx}.error`] = 'No valid phone number';
       inc.failed = (inc.failed || 0) + 1;
+      idx++;
+      continue;
+    }
+    const alreadySentInCampaign = await logs.findOne({
+      campaignId: camp._id,
+      phone: clean,
+      status: 'sent',
+    });
+    if (alreadySentInCampaign) {
+      set[`recipients.${idx}.status`] = 'sent';
+      set[`recipients.${idx}.sentAt`] = alreadySentInCampaign.sentAt || new Date();
       idx++;
       continue;
     }
@@ -607,7 +634,10 @@ async function processNextRecipient(camp: any) {
       cursor: idx, status: 'completed', completedAt: new Date(), resultMessage: msg, resultType: 'success',
       isBatchCooldown: false, waitReason: null, nextSendAt: null,
     });
-    await col.updateOne({ _id: camp._id }, { $set: set, ...(Object.keys(inc).length ? { $inc: inc } : {}) });
+    await col.updateOne(
+      { _id: camp._id, status: 'running', ...(camp.lockId ? { lockId: camp.lockId } : {}), cursor: originalCursor },
+      { $set: set, ...(Object.keys(inc).length ? { $inc: inc } : {}) }
+    );
   };
 
   if (idx >= recipients.length) return finish();
@@ -615,6 +645,35 @@ async function processNextRecipient(camp: any) {
   const r = recipients[idx];
   const cleanPhone = formatWhatsAppPhone(r.phone);
   const displayName = displayNameFor(r);
+
+  const staleBefore = new Date(Date.now() - CLAIM_STALE_MS);
+  const claimed = await col.findOneAndUpdate(
+    {
+      _id: camp._id,
+      status: 'running',
+      cursor: originalCursor,
+      ...(camp.lockId ? { lockId: camp.lockId } : {}),
+      $or: [
+        { [`recipients.${idx}.status`]: 'pending' },
+        { [`recipients.${idx}.status`]: { $exists: false } },
+        { [`recipients.${idx}.status`]: 'sending', [`recipients.${idx}.claimedAt`]: { $lt: staleBefore } },
+      ],
+    },
+    { $set: { [`recipients.${idx}.status`]: 'sending', [`recipients.${idx}.claimedAt`]: new Date() } },
+    { returnDocument: 'after' }
+  );
+  if (!claimed) {
+    if (idx !== originalCursor) {
+      set.cursor = idx;
+      await updateOwnedCampaign(col, camp, set, inc);
+    }
+    return;
+  }
+
+  if (idx !== originalCursor) {
+    set.cursor = idx;
+  }
+
   const { pool, idx: variantIdx, key: variantKey } = pickVariant(camp, r);
   const message = parseSpintax(replaceTemplateVariables(pool[variantIdx] || '', r as any));
   set.currentName = displayName;
@@ -653,8 +712,13 @@ async function processNextRecipient(camp: any) {
   } catch (err: any) {
     outcome = { success: false, connectionError: true, error: err?.message || 'WhatsApp connection failed' };
     if (err instanceof WhatsAppNotConnectedError) {
-      Object.assign(set, { cursor: idx, status: 'paused', pauseReason: `WhatsApp disconnected: ${err.message}` });
-      await col.updateOne({ _id: camp._id }, { $set: set, ...(Object.keys(inc).length ? { $inc: inc } : {}) });
+      Object.assign(set, {
+        cursor: originalCursor,
+        status: 'paused',
+        pauseReason: `WhatsApp disconnected: ${err.message}`,
+        [`recipients.${idx}.status`]: 'pending',
+      });
+      await updateOwnedCampaign(col, camp, set, inc);
       return;
     }
   }
@@ -662,8 +726,13 @@ async function processNextRecipient(camp: any) {
   const now = new Date();
 
   if (outcome.healthBlock) {
-    Object.assign(set, { cursor: idx, status: 'paused', pauseReason: outcome.healthBlock });
-    await col.updateOne({ _id: camp._id }, { $set: set, ...(Object.keys(inc).length ? { $inc: inc } : {}) });
+    Object.assign(set, {
+      cursor: originalCursor,
+      status: 'paused',
+      pauseReason: outcome.healthBlock,
+      [`recipients.${idx}.status`]: 'pending',
+    });
+    await updateOwnedCampaign(col, camp, set, inc);
     return;
   }
 
@@ -736,10 +805,12 @@ async function processNextRecipient(camp: any) {
     Object.assign(set, {
       status: 'paused',
       pauseReason: `WhatsApp returned a rate-limit/restriction error ("${outcome.error}"). Paused to protect your number — wait several hours before resuming.`,
+      [`recipients.${idx}.status`]: 'pending',
     });
   } else if (outcome.connectionError) {
     const fails = (camp.consecutiveFailures || 0) + 1;
     set.consecutiveFailures = fails;
+    set[`recipients.${idx}.status`] = 'pending';
     if (fails >= SAFETY.maxConsecutiveFailures) {
       Object.assign(set, { status: 'paused', pauseReason: `Connection failed ${fails} times in a row: ${outcome.error}` });
     } else {
@@ -761,5 +832,8 @@ async function processNextRecipient(camp: any) {
   }
 
   set.cursor = idx;
-  await col.updateOne({ _id: camp._id }, { $set: set, ...(Object.keys(inc).length ? { $inc: inc } : {}) });
+  await col.updateOne(
+    { _id: camp._id, status: { $in: ['running', 'paused'] }, cursor: originalCursor, ...(camp.lockId ? { lockId: camp.lockId } : {}) },
+    { $set: set, ...(Object.keys(inc).length ? { $inc: inc } : {}) }
+  );
 }

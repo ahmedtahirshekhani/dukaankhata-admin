@@ -3,7 +3,7 @@ import { ObjectId } from 'mongodb';
 import type { WASocket } from '@whiskeysockets/baileys';
 import { formatWhatsAppPhone, replaceTemplateVariables, parseSpintax, isRealPersonName, RecipientUser } from './phone-utils';
 import { getCollection, COLLECTIONS } from '@/lib/db/mongodb';
-import { useMongoAuthState, hasStoredCreds, clearStoredAuth } from './mongo-auth-state';
+import { useMongoAuthState, hasStoredCreds, clearStoredAuth, archiveLocalAuthFolder } from './mongo-auth-state';
 
 export { formatWhatsAppPhone, replaceTemplateVariables, parseSpintax, isRealPersonName, type RecipientUser };
 
@@ -67,8 +67,12 @@ export interface SendOutcome {
 
 export const SESSION_ID = 'admin';
 const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
-const OPEN_TIMEOUT_MS = 25_000;
+const OPEN_TIMEOUT_MS = 18_000;
 const HEALTH_CHECK_INTERVAL_MS = 10 * 60 * 1000;
+const VERSION_TTL_MS = 30 * 60 * 1000;
+const STALE_BUNDLED_REVISION = 1043857760;
+const FLUSH_TIMEOUT_MS = 8_000;
+const SEND_TIMEOUT_MS = 18_000;
 
 const silentLogger: any = {
   level: 'silent',
@@ -94,6 +98,8 @@ declare global {
   var _waOpening: Promise<LiveSocket> | undefined;
   // eslint-disable-next-line no-var
   var _waVersion: [number, number, number] | null | undefined;
+  // eslint-disable-next-line no-var
+  var _waVersionFetchedAt: number | undefined;
 }
 
 export class WhatsAppNotConnectedError extends Error {}
@@ -177,17 +183,65 @@ export async function getWhatsAppStatus(): Promise<{ state: WhatsAppSessionState
 
 // ─── Socket creation ─────────────────────────────────────────────────────────
 
+function raceTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function isUsableWaVersion(version: unknown): version is [number, number, number] {
+  return Array.isArray(version) && version.length === 3 && Number(version[2]) > STALE_BUNDLED_REVISION;
+}
+
+function clearCachedWaVersion() {
+  global._waVersion = undefined;
+  global._waVersionFetchedAt = undefined;
+}
+
 async function getBaileysVersion(baileys: typeof import('@whiskeysockets/baileys')) {
-  if (global._waVersion !== undefined) return global._waVersion || undefined;
-  try {
-    const { version } = await Promise.race([
-      baileys.fetchLatestBaileysVersion(),
-      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000)),
-    ]);
-    global._waVersion = version as [number, number, number];
-  } catch {
-    global._waVersion = null; // fall back to Baileys' bundled version
+  if (
+    global._waVersion &&
+    global._waVersionFetchedAt &&
+    Date.now() - global._waVersionFetchedAt < VERSION_TTL_MS
+  ) {
+    return global._waVersion;
   }
+
+  const lookups: Array<Promise<{ version?: number[]; isLatest?: boolean }>> = [];
+  if (typeof baileys.fetchLatestWaWebVersion === 'function') {
+    lookups.push(raceTimeout(baileys.fetchLatestWaWebVersion(), 8_000, 'WhatsApp Web version lookup'));
+  }
+  lookups.push(raceTimeout(baileys.fetchLatestBaileysVersion(), 6_000, 'Baileys version lookup'));
+
+  for (const lookup of lookups) {
+    try {
+      const result = await lookup;
+      if (isUsableWaVersion(result?.version) && result.isLatest !== false) {
+        global._waVersion = result.version;
+        global._waVersionFetchedAt = Date.now();
+        return global._waVersion;
+      }
+      if (isUsableWaVersion(result?.version)) {
+        global._waVersion = result.version;
+        global._waVersionFetchedAt = Date.now();
+        return global._waVersion;
+      }
+    } catch (err: any) {
+      console.warn('[WA] Version lookup failed:', err?.message || err);
+    }
+  }
+
+  // Do not cache a failure: the bundled rc14 revision is rejected by WhatsApp with 405.
   return global._waVersion || undefined;
 }
 
@@ -254,6 +308,7 @@ function waitForConnection(sock: WASocket, timeoutMs: number, onQr?: (qr: string
       }
     };
     sock.ev.on('connection.update', listener);
+    if (sock.user && (sock as any)?.ws?.isOpen) finish({ kind: 'open' });
   });
 }
 
@@ -282,7 +337,14 @@ async function getLiveSocket(timeoutMs = OPEN_TIMEOUT_MS): Promise<LiveSocket> {
     safeEnd(cur.sock);
     global._waLive = undefined;
   }
-  if (global._waOpening) return global._waOpening;
+  if (global._waOpening) {
+    try {
+      return await raceTimeout(global._waOpening, timeoutMs + 8_000, 'WhatsApp reconnect');
+    } catch (err) {
+      global._waOpening = undefined;
+      throw err;
+    }
+  }
 
   global._waOpening = (async () => {
     if (!(await hasStoredCreds(SESSION_ID))) {
@@ -292,7 +354,7 @@ async function getLiveSocket(timeoutMs = OPEN_TIMEOUT_MS): Promise<LiveSocket> {
 
     const { DisconnectReason } = await import('@whiskeysockets/baileys');
 
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       const { sock, flush } = await createSocket();
       const result = await waitForConnection(sock, timeoutMs);
 
@@ -315,10 +377,19 @@ async function getLiveSocket(timeoutMs = OPEN_TIMEOUT_MS): Promise<LiveSocket> {
       }
 
       safeEnd(sock);
-      await flush();
+      await raceTimeout(flush(), FLUSH_TIMEOUT_MS, 'WhatsApp auth flush').catch(() => {});
 
       if (result.kind === 'close' && result.code === DisconnectReason.restartRequired) {
         continue; // normal after pairing / stream restart — reconnect once
+      }
+      if (result.kind === 'close' && result.code === 405) {
+        // client_too_old: refresh the WA Web version and retry with the same creds.
+        console.warn('[WA] WhatsApp rejected the client version (405). Refreshing version and retrying.');
+        clearCachedWaVersion();
+        continue;
+      }
+      if (result.kind === 'timeout' && attempt < 2) {
+        continue;
       }
       if (result.kind === 'qr' || (result.kind === 'close' && (result.code === DisconnectReason.loggedOut || result.code === 401))) {
         await clearStoredAuth(SESSION_ID);
@@ -337,7 +408,7 @@ async function getLiveSocket(timeoutMs = OPEN_TIMEOUT_MS): Promise<LiveSocket> {
   })();
 
   try {
-    return await global._waOpening;
+    return await raceTimeout(global._waOpening, timeoutMs * 3 + 10_000, 'WhatsApp socket open');
   } finally {
     global._waOpening = undefined;
   }
@@ -345,7 +416,7 @@ async function getLiveSocket(timeoutMs = OPEN_TIMEOUT_MS): Promise<LiveSocket> {
 
 async function releaseSocket(live: LiveSocket) {
   live.lastUsedAt = Date.now();
-  await live.flush().catch(() => {});
+  await raceTimeout(live.flush(), FLUSH_TIMEOUT_MS, 'WhatsApp auth flush').catch(() => {});
   await updateSession({ lastSeenAt: new Date() }).catch(() => {});
   if (IS_SERVERLESS) {
     // Close cleanly instead of letting the frozen lambda time the socket out.
@@ -376,17 +447,25 @@ export async function connectWhatsApp(holdMs = 45_000): Promise<{ state: WhatsAp
   if (await hasStoredCreds(SESSION_ID)) {
     try {
       await withWhatsAppSocket(async () => undefined);
-    } catch (err: any) {
-      if (!(await hasStoredCreds(SESSION_ID))) {
-        // creds were wiped (logged out) → fall through to QR pairing below
-      } else {
-        await updateSession({ error: err?.message || 'Failed to reconnect' });
+      if ((await getWhatsAppStatus()).state.status === 'connected') {
         return { state: (await getWhatsAppStatus()).state, needsRetry: false };
       }
+    } catch (err: any) {
+      const message = String(err?.message || '');
+      if (/403|restricted|banned/i.test(message)) {
+        await updateSession({ status: 'error', error: message });
+        return { state: (await getWhatsAppStatus()).state, needsRetry: false };
+      }
+      console.warn('[WA] Stored session could not reconnect:', message);
+      // 405 / timeouts are version or network problems, not a logged-out device.
+      if (!/expired|logged out|scan the qr|not linked|not connected/i.test(message)) {
+        await updateSession({ error: message });
+        return { state: (await getWhatsAppStatus()).state, needsRetry: true };
+      }
     }
-    if (await hasStoredCreds(SESSION_ID)) {
-      return { state: (await getWhatsAppStatus()).state, needsRetry: false };
-    }
+    await clearStoredAuth(SESSION_ID);
+    await archiveLocalAuthFolder();
+    await markDisconnected(null);
   }
 
   const { DisconnectReason } = await import('@whiskeysockets/baileys');
@@ -421,10 +500,14 @@ export async function connectWhatsApp(holdMs = 45_000): Promise<{ state: WhatsAp
     }
 
     safeEnd(sock);
-    await flush();
+    await raceTimeout(flush(), FLUSH_TIMEOUT_MS, 'WhatsApp auth flush').catch(() => {});
 
     if (result.kind === 'close' && result.code === DisconnectReason.restartRequired) {
       // Phone just scanned the QR — WhatsApp asks for a restart, creds are now registered.
+      continue;
+    }
+    if (result.kind === 'close' && result.code === 405) {
+      clearCachedWaVersion();
       continue;
     }
     if (result.kind === 'timeout') {
@@ -565,18 +648,18 @@ export async function sendTextOnSocket(
 
     if (opts.simulateTyping !== false) {
       try {
-        await sock.presenceSubscribe(jid).catch(() => {});
-        await sock.sendPresenceUpdate('composing', jid);
+        await raceTimeout(sock.presenceSubscribe(jid), 4_000, 'presence subscribe').catch(() => {});
+        await raceTimeout(sock.sendPresenceUpdate('composing', jid), 4_000, 'presence composing').catch(() => {});
         // ~35ms per character, clamped to 2–7s, plus jitter
         const typingMs = Math.min(7000, Math.max(2000, text.length * 35)) + Math.floor(Math.random() * 1200);
         await new Promise((r) => setTimeout(r, typingMs));
-        await sock.sendPresenceUpdate('paused', jid);
+        await raceTimeout(sock.sendPresenceUpdate('paused', jid), 4_000, 'presence paused').catch(() => {});
       } catch {
         // presence is best-effort
       }
     }
 
-    const result = await sock.sendMessage(jid, { text });
+    const result = await raceTimeout(sock.sendMessage(jid, { text }), SEND_TIMEOUT_MS, 'WhatsApp send');
     return { success: true, messageId: result?.key?.id || undefined };
   } catch (error: any) {
     console.error(`[WA] Send to ${cleanPhone} failed:`, error?.message);

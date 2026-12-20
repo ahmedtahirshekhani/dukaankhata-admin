@@ -309,16 +309,16 @@ export const CATEGORY_PRESETS: CategoryPreset[] = [
     badge: '10 Onboarding Variants',
     description: 'Merchant welcome greeting, account activation, digital ledger onboarding, first entry, cloud safety & helpline.',
     variants: [
-      'Assalam o Alaikum {name} bhai! DukaanKhata par aap ka account kamyabi se ban gaya hai.\n\n{shopName} ko digital banane par dili mubarakbaad! Ab purane registeron ke panne palatna aur parcha gum hone ka darr hamesha ke liye khatam.\n\nSirf 2 minute mein apna pehla customer ya udhaar khata add karein. Kisi bhi madad ke liye Kashan (0335-2575725) ya Hammad (0335-2787275) hamesha hazir hain.\n\nKhush rahein aur aage badhein!',
-      '{Assalam o Alaikum|Salam} {name} bhai!\n\nWelcome to DukaanKhata family! {shopName} ka khata ab aap ki ungliyon par hai.\n\nApp mein pehla customer add karna nihayat asaan hai - bas "Add Customer" par click karein aur unka naam aur udhaar darj karein. Har entry ka time-stamped record banta hai.\n\nKoi bhi sawaal ho toh seedha rabta karein: 0335-2575725',
-      'Assalam o Alaikum {name} sahib, umeed hai aap khairiyat se honge.\n\nDukaanKhata chunne par aap ka bohot shukriya! Sab se achi baat ye hai ke agar mobile kharab ya ghum bhi ho jaye, toh {shopName} ka ek rupaye ka hisaab bhi zaya nahi hoga - sab cloud par 100% mehfooz rehta hai.\n\nNaye dhandhe ki nayi digital shuruat mubarak ho!\nHelpline: 0335-2575725 / 0335-2787275',
-      '{Assalam o Alaikum|Salam} {name} bhai!\n\nKarobaari bhaiyon ki sab se badi pareshani: "Udhaar mangte hue sharm aati hai".\n\nDukaanKhata se ab aap ek click par customer ko izzatdaar tareeqay se WhatsApp payment reminder bhej sakte hain. {shopName} ki recovery tez hogi aur taaluqat bhi khushgawar rahenge.\n\nTry karein aur farq dekhein! Support: 0335-2575725',
-      'Assalam o Alaikum {name} bhai! DukaanKhata install karne ka shukriya.\n\nAgar aap chahein toh hamari team phone par ya dukan par aap ko pura ledger aur purana register ka hisaab transfer karne mein free madad karegi.\n\n{shopName} ko agle level par le jana hamari zimmedari hai. Bila jhijhak call karein:\nKashan: 0335-2575725 | Hammad: 0335-2787275',
-      '{Assalam o Alaikum|Salam} {name}!\n\nShaam ko dukan badhane ke baad hisaab tally karne mein ghanton lagte the? DukaanKhata ke sath ab rozana ki sales aur bahi khata sirf 2 minute mein final ho jata hai.\n\n{shopName} ka digital safar mubarak! Shutter girayein aur sukoon se ghar jayein.\nRabta: 0335-2575725',
-      'Assalam o Alaikum {name} bhai! DukaanKhata par aap sirf customers ka nahi balkay apne wholesale suppliers aur maal khareedari ka hisaab bhi ba-asani manage kar sakte hain.\n\n{shopName} ka har paisa hisaab mein rahega. Welcome aboard!\nDirect helpline: 0335-2575725 / 0335-2787275',
-      '{Assalam o Alaikum|Salam} {name} bhai!\n\nWelcome to DukaanKhata! Ek zabardast feature ye hai ke aap kisi bhi customer ka pura hisaab PDF bana kar WhatsApp par share kar sakte hain, bilkul professional receipt ki tarah.\n\n{shopName} ka image bhi behtar aur hisaab bhi saaf shaffaf. Support: 0335-2575725',
-      'Assalam o Alaikum {name} sahib, Allah Ta\'ala aap ke karobar aur {shopName} mein be-panah barkat ataa farmaye.\n\nDukaanKhata par aana aap ka behtareen faisla hai. Hum 24/7 aap ke sath khare hain, taake aap baghair kisi tension ke sirf dukan ki taraqqi par dhyan dein.\n\nKashan: 0335-2575725 | Hammad: 0335-2787275',
-      '{Assalam o Alaikum|Salam} {name} bhai, dukan ka digital sathi DukaanKhata aap ko welcome kehta hai!\n\nNa kisi computer ki zaroorat hai na kisi accounting course ki - nihayat aasan Urdu mein aap ke haath mein poori dukan ka nizam hai. Aaj hi {shopName} ki pehli entry karein!\n\nKoi mushkil aaye toh hamesha hazir hain: 0335-2575725',
+      'Assalam o Alaikum {name} bhai! DukaanKhata par aap ka account kamyabi se ban gaya hai.\n\n{shopName} ko digital banane par dili mubarakbaad! Ab purane registeron ke panne palatna aur parcha gum hone ka darr hamesha ke liye khatam.\n\nSirf 2 minute mein apna pehla customer ya udhaar khata add karein.\n\n📲 App link: https://dukaankhata.app\nKisi bhi madad ke liye Kashan (0335-2575725) ya Hammad (0335-2787275) hamesha hazir hain.\n\nKhush rahein aur aage badhein!',
+      '{Assalam o Alaikum|Salam} {name} bhai!\n\nWelcome to DukaanKhata family! {shopName} ka khata ab aap ki ungliyon par hai.\n\nApp mein pehla customer add karna nihayat asaan hai - bas "Add Customer" par click karein aur unka naam aur udhaar darj karein. Har entry ka time-stamped record banta hai.\n\n📲 App link: https://dukaankhata.app\nKoi bhi sawaal ho toh seedha rabta karein: 0335-2575725',
+      'Assalam o Alaikum {name} sahib, umeed hai aap khairiyat se honge.\n\nDukaanKhata chunne par aap ka bohot shukriya! Sab se achi baat ye hai ke agar mobile kharab ya ghum bhi ho jaye, toh {shopName} ka ek rupaye ka hisaab bhi zaya nahi hoga - sab cloud par 100% mehfooz rehta hai.\n\nNaye dhandhe ki nayi digital shuruat mubarak ho!\n📲 App link: https://dukaankhata.app\nHelpline: 0335-2575725 / 0335-2787275',
+      '{Assalam o Alaikum|Salam} {name} bhai!\n\nKarobaari bhaiyon ki sab se badi pareshani: "Udhaar mangte hue sharm aati hai".\n\nDukaanKhata se ab aap ek click par customer ko izzatdaar tareeqay se WhatsApp payment reminder bhej sakte hain. {shopName} ki recovery tez hogi aur taaluqat bhi khushgawar rahenge.\n\n📲 App link: https://dukaankhata.app\nTry karein aur farq dekhein! Support: 0335-2575725',
+      'Assalam o Alaikum {name} bhai! DukaanKhata install karne ka shukriya.\n\nAgar aap chahein toh hamari team phone par ya dukan par aap ko pura ledger aur purana register ka hisaab transfer karne mein free madad karegi.\n\n{shopName} ko agle level par le jana hamari zimmedari hai.\n📲 App link: https://dukaankhata.app\nBila jhijhak call karein:\nKashan: 0335-2575725 | Hammad: 0335-2787275',
+      '{Assalam o Alaikum|Salam} {name}!\n\nShaam ko dukan badhane ke baad hisaab tally karne mein ghanton lagte the? DukaanKhata ke sath ab rozana ki sales aur bahi khata sirf 2 minute mein final ho jata hai.\n\n{shopName} ka digital safar mubarak! Shutter girayein aur sukoon se ghar jayein.\n📲 App link: https://dukaankhata.app\nRabta: 0335-2575725',
+      'Assalam o Alaikum {name} bhai! DukaanKhata par aap sirf customers ka nahi balkay apne wholesale suppliers aur maal khareedari ka hisaab bhi ba-asani manage kar sakte hain.\n\n{shopName} ka har paisa hisaab mein rahega. Welcome aboard!\n📲 App link: https://dukaankhata.app\nDirect helpline: 0335-2575725 / 0335-2787275',
+      '{Assalam o Alaikum|Salam} {name} bhai!\n\nWelcome to DukaanKhata! Ek zabardast feature ye hai ke aap kisi bhi customer ka pura hisaab PDF bana kar WhatsApp par share kar sakte hain, bilkul professional receipt ki tarah.\n\n{shopName} ka image bhi behtar aur hisaab bhi saaf shaffaf.\n📲 App link: https://dukaankhata.app\nSupport: 0335-2575725',
+      'Assalam o Alaikum {name} sahib, Allah Ta\'ala aap ke karobar aur {shopName} mein be-panah barkat ataa farmaye.\n\nDukaanKhata par aana aap ka behtareen faisla hai. Hum 24/7 aap ke sath khare hain, taake aap baghair kisi tension ke sirf dukan ki taraqqi par dhyan dein.\n\n📲 App link: https://dukaankhata.app\nKashan: 0335-2575725 | Hammad: 0335-2787275',
+      '{Assalam o Alaikum|Salam} {name} bhai, dukan ka digital sathi DukaanKhata aap ko welcome kehta hai!\n\nNa kisi computer ki zaroorat hai na kisi accounting course ki - nihayat aasan Urdu mein aap ke haath mein poori dukan ka nizam hai. Aaj hi {shopName} ki pehli entry karein!\n\n📲 App link: https://dukaankhata.app\nKoi mushkil aaye toh hamesha hazir hain: 0335-2575725',
     ],
   },
   {
@@ -328,14 +328,14 @@ export const CATEGORY_PRESETS: CategoryPreset[] = [
     badge: '8 Follow-up Variants',
     description: 'Personalized follow-up after DukaanKhata team visited their shop with offer for free setup and team guidance.',
     variants: [
-      'Assalam o Alaikum {name} bhai! Hum ne kuch din pehle {shopName} visit ki thi aur DukaanKhata app ke baare mein btaya tha. Bas ye dekhne aaye the ke aap ne try ki ya nahi?\n\nAgar nahi ki abhi tak toh koi baat nahi - jab bhi aap free hon, hum personally pura khata setup karwa denge. Hazaron karobaari bhai kehte hain ke kaash ye app pehle use ki hoti!\n\nKashan: 0335-2575725 | Hammad: 0335-2787275\n\nApna khayal rakhein!',
-      '{Assalam o Alaikum|Salam} {name} bhai!\n\n{shopName} par aap se mulaqaat bohot achi rahi. DukaanKhata app test karne ka mauqa mila? Daily sales, customer ka udhaar khata aur WhatsApp recovery reminders - sab mobile mein 2 minute mein manage ho jata hai.\n\nSetup mein koi bhi help chahiye ho toh bila jhijhak batayein: 0335-2575725',
-      'Assalam o Alaikum {name} sahib, umeed hai sab khairiyat hogi.\n\n{shopName} par team visit ke baad socha follow-up kar loon. Registeron mein udhaar likhne se parcha ghum hone ka darr rehta hai, jab ke DukaanKhata par ek ek rupaye ka hisaab 100% cloud par mehfooz rehta hai.\n\nFree demo ya guidance ke liye rabta karein: 0335-2575725 / 0335-2787275',
-      '{Assalam o Alaikum|Salam} {name}!\n\nPurane register chhor kar digital par aane mein thodi jhijhak sab ko hoti hai, lekin hamari team dukan par dobara aa kar aap ko pura hisaab transfer karwayegi.\n\nKarachi ka karobaar tez hai, aap ka hisaab bhi tez hona chahiye. Kashan bhai se direct call karein: 0335-2575725',
-      'Assalam o Alaikum {name} bhai! Sirf 5 minute ka waqt nikal kar app try karein. Agar pasand na aaye toh beshak delete kar dein, lekin ek baar zaroor aazmayein!\n\n{shopName} ke digital safar mein hum aap ke sath hain.\nKashan: 0335-2575725 | Hammad: 0335-2787275',
-      '{Assalam o Alaikum|Salam} {name} bhai, dukan visit par aap ki hosla afzai ka shukriya. Udhaar recovery ke automatic WhatsApp alerts feature ne karobaari bhaiyon ke lakho rupaye recover karwaye hain.\n\n{shopName} ke liye bhi ye feature zaroor try karein! Helpline: 0335-2575725',
-      'Assalam o Alaikum {name} sahib! Hamari team ne {shopName} par jo demo diya tha, uss ke hawale se koi sawaal ya confusion ho toh bila-jhijhak Kashan (0335-2575725) ya Hammad (0335-2787275) ko WhatsApp karein. Khush rahein!',
-      '{Assalam o Alaikum|Salam} {name} bhai! Aap ke qeemti waqt ka shukriya jab hamari team ne visit kiya tha. DukaanKhata install karne ke baad pehle din se hi register ka sar dard khatam ho jata hai.\n\nDirect support: 0335-2575725',
+      'Assalam o Alaikum {name} bhai! Hum ne kuch din pehle {shopName} visit ki thi aur DukaanKhata app ke baare mein btaya tha. Bas ye dekhne aaye the ke aap ne try ki ya nahi?\n\nAgar nahi ki abhi tak toh koi baat nahi - jab bhi aap free hon, hum personally pura khata setup karwa denge. Hazaron karobaari bhai kehte hain ke kaash ye app pehle use ki hoti!\n\n📲 App link: https://dukaankhata.app\nKashan: 0335-2575725 | Hammad: 0335-2787275\n\nApna khayal rakhein!',
+      '{Assalam o Alaikum|Salam} {name} bhai!\n\n{shopName} par aap se mulaqaat bohot achi rahi. DukaanKhata app test karne ka mauqa mila? Daily sales, customer ka udhaar khata aur WhatsApp recovery reminders - sab mobile mein 2 minute mein manage ho jata hai.\n\n📲 App link: https://dukaankhata.app\nSetup mein koi bhi help chahiye ho toh bila jhijhak batayein: 0335-2575725',
+      'Assalam o Alaikum {name} sahib, umeed hai sab khairiyat hogi.\n\n{shopName} par team visit ke baad socha follow-up kar loon. Registeron mein udhaar likhne se parcha ghum hone ka darr rehta hai, jab ke DukaanKhata par ek ek rupaye ka hisaab 100% cloud par mehfooz rehta hai.\n\n📲 App link: https://dukaankhata.app\nFree demo ya guidance ke liye rabta karein: 0335-2575725 / 0335-2787275',
+      '{Assalam o Alaikum|Salam} {name}!\n\nPurane register chhor kar digital par aane mein thodi jhijhak sab ko hoti hai, lekin hamari team dukan par dobara aa kar aap ko pura hisaab transfer karwayegi.\n\nKarachi ka karobaar tez hai, aap ka hisaab bhi tez hona chahiye.\n📲 App link: https://dukaankhata.app\nKashan bhai se direct call karein: 0335-2575725',
+      'Assalam o Alaikum {name} bhai! Sirf 5 minute ka waqt nikal kar app try karein. Agar pasand na aaye toh beshak delete kar dein, lekin ek baar zaroor aazmayein!\n\n{shopName} ke digital safar mein hum aap ke sath hain.\n📲 App link: https://dukaankhata.app\nKashan: 0335-2575725 | Hammad: 0335-2787275',
+      '{Assalam o Alaikum|Salam} {name} bhai, dukan visit par aap ki hosla afzai ka shukriya. Udhaar recovery ke automatic WhatsApp alerts feature ne karobaari bhaiyon ke lakho rupaye recover karwaye hain.\n\n{shopName} ke liye bhi ye feature zaroor try karein!\n📲 App link: https://dukaankhata.app\nHelpline: 0335-2575725',
+      'Assalam o Alaikum {name} sahib! Hamari team ne {shopName} par jo demo diya tha, uss ke hawale se koi sawaal ya confusion ho toh bila-jhijhak Kashan (0335-2575725) ya Hammad (0335-2787275) ko WhatsApp karein.\n\n📲 App link: https://dukaankhata.app\nKhush rahein!',
+      '{Assalam o Alaikum|Salam} {name} bhai! Aap ke qeemti waqt ka shukriya jab hamari team ne visit kiya tha. DukaanKhata install karne ke baad pehle din se hi register ka sar dard khatam ho jata hai.\n\n📲 App link: https://dukaankhata.app\nDirect support: 0335-2575725',
     ],
   },
   {
@@ -409,12 +409,12 @@ export const CATEGORY_PRESETS: CategoryPreset[] = [
     badge: '6 Win-Back Variants',
     description: 'Re-engaging dormant merchants, solving issues, and showcasing auto-sync and new feature updates.',
     variants: [
-      'Assalam o Alaikum {name} bhai, umeed hai sab theek hai aap ki taraf?\n\nBas ye check karne aaya tha ke {shopName} ka hisaab up-to-date hai ya nahi. Kaafi dino se app open nahi hui, toh socha puch loon ke sab theek toh hai na.\n\nAgar koi masla aaya ho app mein, ya koi cheez confusing lagi ho, toh mujhe bta dein - hum fix kar denge. Hum ne kuch naye features bhi add kiye hain jo aap ke kaam aayenge.\n\nKabhi bhi rabta karein: 0335-2575725\n\nKhayal rakhein,\nDukaanKhata Team',
+      'Assalam o Alaikum {name} bhai, umeed hai sab theek hai aap ki taraf?\n\nBas ye check karne aaya tha ke {shopName} ka hisaab up-to-date hai ya nahi. Kaafi dino se app open nahi hui, toh socha puch loon ke sab theek toh hai na.\n\nAgar koi masla aaya ho app mein, ya koi cheez confusing lagi ho, toh mujhe bta dein - hum fix kar denge. Hum ne kuch naye features bhi add kiye hain jo aap ke kaam aayenge.\n\n📲 App link: https://dukaankhata.app\nKabhi bhi rabta karein: 0335-2575725\n\nKhayal rakhein,\nDukaanKhata Team',
       '{Assalam o Alaikum|Salam} {name}!\n\n{shopName} ka DukaanKhata account miss kar raha hai aap ko. Kaafi din ho gaye - dukan ka hisaab pending toh nahi?\n\nNaye updates aaye hain app mein, auto-sync aur PDF reports bohot tez ho gaye hain: https://dukaankhata.app\n\nKoi dikkat ho toh btayein: 0335-2575725',
-      'Assalam o Alaikum {name} bhai,\n\nBas chhota sa reminder ke {shopName} ka hisaab DukaanKhata par properly manage ho sakta hai. Kaafi merchants daily use kar rahe hain ab.\n\nApp kholein aur apna record update karein - sirf 2 minute ka kaam hai.\n\nSupport: 0335-2575725',
-      '{Assalam o Alaikum|Salam} {name} sahib! Aap hamare qeemti merchant hain. Agar kisi feature mein mushkil pesh aayi ho toh hum personal visit kar ke ya phone par setup theek karwa dete hain.\n\nSeedha call karein: 0335-2575725 / 0335-2787275',
-      'Assalam o Alaikum {name} bhai! Halal karobar mein hisaab kitaab ka ba-qaida hona hi barkat ki zamanat hai. {shopName} ka purana record app mein mehfooz hai, aaj hi login kar ke dobara shuru karein!\n\nKashan: 0335-2575725',
-      '{Assalam o Alaikum|Salam} {name} bhai, agar app mein koi cheez pasand nahi aayi thi toh please zaroor batayein. Hum aap jaise mehnti bhaiyon ke mashwaray se hi app ko behtar banate hain.\n\nDirect contact: 0335-2575725',
+      'Assalam o Alaikum {name} bhai,\n\nBas chhota sa reminder ke {shopName} ka hisaab DukaanKhata par properly manage ho sakta hai. Kaafi merchants daily use kar rahe hain ab.\n\nApp kholein aur apna record update karein - sirf 2 minute ka kaam hai.\n\n📲 App link: https://dukaankhata.app\nSupport: 0335-2575725',
+      '{Assalam o Alaikum|Salam} {name} sahib! Aap hamare qeemti merchant hain. Agar kisi feature mein mushkil pesh aayi ho toh hum personal visit kar ke ya phone par setup theek karwa dete hain.\n\n📲 App link: https://dukaankhata.app\nSeedha call karein: 0335-2575725 / 0335-2787275',
+      'Assalam o Alaikum {name} bhai! Halal karobar mein hisaab kitaab ka ba-qaida hona hi barkat ki zamanat hai. {shopName} ka purana record app mein mehfooz hai, aaj hi login kar ke dobara shuru karein!\n\n📲 App link: https://dukaankhata.app\nKashan: 0335-2575725',
+      '{Assalam o Alaikum|Salam} {name} bhai, agar app mein koi cheez pasand nahi aayi thi toh please zaroor batayein. Hum aap jaise mehnti bhaiyon ke mashwaray se hi app ko behtar banate hain.\n\n📲 App link: https://dukaankhata.app\nDirect contact: 0335-2575725',
     ],
   },
   {
@@ -424,12 +424,12 @@ export const CATEGORY_PRESETS: CategoryPreset[] = [
     badge: '6 Feedback Variants',
     description: 'Asking active merchants for their honest feedback, feature requests, and satisfaction check.',
     variants: [
-      'Assalam o Alaikum {name} bhai, kaisay hain aap?\n\nAap {shopName} ke liye DukaanKhata use kar rahe hain, is par dil se shukriya.\n\nEk personal guzarish hai - aap ka honest feedback chahiye. Kya acha laga app mein? Kya aur behtar ho sakta hai? Koi aesa feature hai jo aap chahte hain?\n\nHum actually padhte hain har ek reply aur koshish karte hain ke jaldi improve karein. Seedha reply kar dein iss message par, ya call karein:\nKashan: 0335-2575725\nHammad: 0335-2787275\n\nShukriya {name} bhai!',
-      '{Assalam o Alaikum|Salam} {name}!\n\n{shopName} par DukaanKhata kaisa chal raha hai? Sach mein btayein - acha ho ya bura, hum sunna chahte hain.\n\nKoi masla ho ya suggestion ho, reply kar dein ya call karein: 0335-2575725\n\nAap ki feedback hi humein behtar banati hai.\nShukriya!',
-      'Assalam o Alaikum {name} sahib,\n\nAap se ek minute ka waqt chahiye tha - DukaanKhata app ke baare mein aap ka kya tajurba raha ab tak? {shopName} ke hisaab mein asani hui ya kuch aur improve hona chahiye?\n\nHonest reply ki qadr karenge. Support: 0335-2575725 / 0335-2787275',
-      '{Assalam o Alaikum|Salam} {name} bhai! Hum DukaanKhata ko Pakistan ke har dukaandaar ke liye asaan tareen banana chahte hain. Aap ka ek mashwara hazaron karobaari bhaiyon ke kaam aa sakta hai.\n\nAap ko app mein sab se behtar feature konsa laga? Kashan: 0335-2575725',
-      'Assalam o Alaikum {name} bhai! Kya {shopName} par customer payment recovery pehle se behtar hui hai? Koi naya feature jo aap chahte hon ke app mein add ho?\n\nBila jhijhak share karein: 0335-2575725',
-      '{Assalam o Alaikum|Salam} {name} sahib, aap ke taawun aur bharose ka bohot shukriya. App mein koi mushkil aaye toh hamesha feedback dein, hum foran theek karenge: 0335-2575725 / 0335-2787275',
+      'Assalam o Alaikum {name} bhai, kaisay hain aap?\n\nAap {shopName} ke liye DukaanKhata use kar rahe hain, is par dil se shukriya.\n\nEk personal guzarish hai - aap ka honest feedback chahiye. Kya acha laga app mein? Kya aur behtar ho sakta hai? Koi aesa feature hai jo aap chahte hain?\n\nHum actually padhte hain har ek reply aur koshish karte hain ke jaldi improve karein. Seedha reply kar dein iss message par, ya call karein:\n📲 App link: https://dukaankhata.app\nKashan: 0335-2575725\nHammad: 0335-2787275\n\nShukriya {name} bhai!',
+      '{Assalam o Alaikum|Salam} {name}!\n\n{shopName} par DukaanKhata kaisa chal raha hai? Sach mein btayein - acha ho ya bura, hum sunna chahte hain.\n\nKoi masla ho ya suggestion ho, reply kar dein ya call karein: 0335-2575725\n\n📲 App link: https://dukaankhata.app\nAap ki feedback hi humein behtar banati hai.\nShukriya!',
+      'Assalam o Alaikum {name} sahib,\n\nAap se ek minute ka waqt chahiye tha - DukaanKhata app ke baare mein aap ka kya tajurba raha ab tak? {shopName} ke hisaab mein asani hui ya kuch aur improve hona chahiye?\n\n📲 App link: https://dukaankhata.app\nHonest reply ki qadr karenge. Support: 0335-2575725 / 0335-2787275',
+      '{Assalam o Alaikum|Salam} {name} bhai! Hum DukaanKhata ko Pakistan ke har dukaandaar ke liye asaan tareen banana chahte hain. Aap ka ek mashwara hazaron karobaari bhaiyon ke kaam aa sakta hai.\n\nAap ko app mein sab se behtar feature konsa laga?\n📲 App link: https://dukaankhata.app\nKashan: 0335-2575725',
+      'Assalam o Alaikum {name} bhai! Kya {shopName} par customer payment recovery pehle se behtar hui hai? Koi naya feature jo aap chahte hon ke app mein add ho?\n\n📲 App link: https://dukaankhata.app\nBila jhijhak share karein: 0335-2575725',
+      '{Assalam o Alaikum|Salam} {name} sahib, aap ke taawun aur bharose ka bohot shukriya. App mein koi mushkil aaye toh hamesha feedback dein.\n\n📲 App link: https://dukaankhata.app\nHum foran theek karenge: 0335-2575725 / 0335-2787275',
     ],
   },
   {
@@ -439,12 +439,12 @@ export const CATEGORY_PRESETS: CategoryPreset[] = [
     badge: '6 Announcement Variants',
     description: 'New feature updates, cloud backup enhancements, PDF statements, and general business announcements.',
     variants: [
-      'Assalam o Alaikum {name} bhai! DukaanKhata app mein naye features aur fast cloud sync update aa gaya hai.\n\n{shopName} ke transactions ab pehle se 2 guna tez aur offline bhi save honge. Aaj hi app open karein aur naye updates check karein!\n\nKoi sawal ho toh rabta karein: 0335-2575725 | 0335-2787275',
+      'Assalam o Alaikum {name} bhai! DukaanKhata app mein naye features aur fast cloud sync update aa gaya hai.\n\n{shopName} ke transactions ab pehle se 2 guna tez aur offline bhi save honge. Aaj hi app open karein aur naye updates check karein!\n\n📲 App link: https://dukaankhata.app\nKoi sawal ho toh rabta karein: 0335-2575725 | 0335-2787275',
       '{Assalam o Alaikum|Salam} {name} bhai!\n\nZaroori itlaa: DukaanKhata par ab PDF ledger statement aur customer recovery reminder direct WhatsApp par send karna aur bhi aasan ho gaya hai.\n\n{shopName} ka hisaab modernize karein. App link: https://dukaankhata.app\nSupport: 0335-2575725',
-      'Assalam o Alaikum {name} sahib, Allah Ta\'ala aap ke karobar mein be-panah taraqqi ataa farmaye.\n\nDukaanKhata team ki taraf se har waqt muft customer support dastiyab hai. Kisi bhi setting ya report mein madad chahiye ho toh bila jhijhak call karein: 0335-2575725',
-      '{Assalam o Alaikum|Salam} {name}! DukaanKhata par naya security update live ho gaya hai. Aap ka saara hisaab kitaab aur ledger data 100% encrypted aur secure backup ke sath mehfooz hai.\n\n{shopName} ke sath hum hamesha khare hain. Support: 0335-2787275',
-      'Assalam o Alaikum {name} bhai! Purane register par hisaab likhna band karein aur apne staff/karigar ko bhi DukaanKhata se jodein. Ek click par daily shop report check karein.\n\nDetails ke liye rabta karein: 0335-2575725',
-      '{Assalam o Alaikum|Salam} {name} bhai, dukan ka hisaab digital banana hi taraqqi ki pehli seedhi hai. DukaanKhata family ka hissa banne par shukriya. Kisi bhi waqt help ke liye call karein: 0335-2575725 / 0335-2787275',
+      'Assalam o Alaikum {name} sahib, Allah Ta\'ala aap ke karobar mein be-panah taraqqi ataa farmaye.\n\nDukaanKhata team ki taraf se har waqt muft customer support dastiyab hai. Kisi bhi setting ya report mein madad chahiye ho toh bila jhijhak call karein: 0335-2575725\n\n📲 App link: https://dukaankhata.app',
+      '{Assalam o Alaikum|Salam} {name}! DukaanKhata par naya security update live ho gaya hai. Aap ka saara hisaab kitaab aur ledger data 100% encrypted aur secure backup ke sath mehfooz hai.\n\n{shopName} ke sath hum hamesha khare hain.\n📲 App link: https://dukaankhata.app\nSupport: 0335-2787275',
+      'Assalam o Alaikum {name} bhai! Purane register par hisaab likhna band karein aur apne staff/karigar ko bhi DukaanKhata se jodein. Ek click par daily shop report check karein.\n\n📲 App link: https://dukaankhata.app\nDetails ke liye rabta karein: 0335-2575725',
+      '{Assalam o Alaikum|Salam} {name} bhai, dukan ka hisaab digital banana hi taraqqi ki pehli seedhi hai. DukaanKhata family ka hissa banne par shukriya.\n\n📲 App link: https://dukaankhata.app\nKisi bhi waqt help ke liye call karein: 0335-2575725 / 0335-2787275',
     ],
   },
 ];
@@ -568,14 +568,15 @@ export default function WhatsAppAdminPage() {
     }
   }, []);
 
-  // Poll status every 4 seconds if connecting or qr_ready
+  // Poll status so a QR generated by /connect can appear while that request is still running
   useEffect(() => {
     fetchStatus();
+    const intervalMs = connecting || waState.status === 'connecting' || waState.status === 'qr_ready' ? 1500 : 4000;
     const interval = setInterval(() => {
       fetchStatus();
-    }, 4000);
+    }, intervalMs);
     return () => clearInterval(interval);
-  }, [fetchStatus]);
+  }, [fetchStatus, connecting, waState.status]);
 
   // Fetch Users List and Potential Leads for recipient selection
   const fetchUsers = useCallback(async () => {
@@ -1551,6 +1552,9 @@ export default function WhatsAppAdminPage() {
                     <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
                       Click below to generate a fresh QR code and connect your business WhatsApp account.
                     </p>
+                    {waState.error && (
+                      <p className="text-[11px] text-rose-600 font-medium max-w-xs mx-auto">{waState.error}</p>
+                    )}
                   </div>
                   <button
                     onClick={handleConnect}
