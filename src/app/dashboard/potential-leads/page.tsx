@@ -1,22 +1,18 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  MapPin,
-  Store,
-  Phone,
-  User,
   Plus,
   Search,
   RefreshCw,
   Trash2,
-  Building2,
-  Users,
   CheckCircle2,
   AlertCircle,
+  Upload,
+  Download,
+  FileSpreadsheet,
 } from 'lucide-react';
-import { formatDisplayDate } from '@/lib/format-date';
+import { formatDisplayDateTime } from '@/lib/format-date';
 
 interface PotentialLead {
   _id: string;
@@ -29,7 +25,7 @@ interface PotentialLead {
 }
 
 export default function PotentialLeadsPage() {
-  const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // State
   const [leads, setLeads] = useState<PotentialLead[]>([]);
@@ -54,6 +50,13 @@ export default function PotentialLeadsPage() {
   // Delete modal state
   const [deleteLeadId, setDeleteLeadId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Import state
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importSuccess, setImportSuccess] = useState<string | null>(null);
+  const [skippedPreview, setSkippedPreview] = useState<{ row: number; reason: string }[]>([]);
 
   // Fetch Potential Leads
   const fetchLeads = useCallback(async (showRefreshing = false) => {
@@ -128,6 +131,59 @@ export default function PotentialLeadsPage() {
       setFormError(err.message || 'An unexpected error occurred.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const downloadTemplate = (format: 'csv' | 'xlsx') => {
+    const link = document.createElement('a');
+    link.href = `/api/admin/potential-leads/template?format=${format}`;
+    link.download =
+      format === 'xlsx' ? 'potential-leads-template.xlsx' : 'potential-leads-template.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleImportLeads = async () => {
+    if (!importFile) {
+      setImportError('Please choose a CSV or XLSX file.');
+      return;
+    }
+
+    const ext = importFile.name.split('.').pop()?.toLowerCase();
+    if (!ext || !['csv', 'xlsx', 'xls'].includes(ext)) {
+      setImportError('Only CSV and XLSX files are supported.');
+      return;
+    }
+
+    setImporting(true);
+    setImportError(null);
+    setImportSuccess(null);
+    setSkippedPreview([]);
+
+    try {
+      const body = new FormData();
+      body.append('file', importFile);
+
+      const res = await fetch('/api/admin/potential-leads/import', {
+        method: 'POST',
+        body,
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to import leads.');
+      }
+
+      setImportSuccess(data.message || `Imported ${data.imported} lead(s).`);
+      setSkippedPreview(data.skippedRows || []);
+      setImportFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      fetchLeads(true);
+    } catch (err: any) {
+      setImportError(err.message || 'Failed to import leads.');
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -263,6 +319,89 @@ export default function PotentialLeadsPage() {
         </form>
       </div>
 
+      {/* Import CSV / XLSX */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+        <div className="flex items-center space-x-2 border-b border-slate-100 pb-2">
+          <FileSpreadsheet className="w-4 h-4 text-sky-600" />
+          <h2 className="font-bold text-slate-900 text-xs uppercase tracking-wider">
+            Import by CSV or XLSX
+          </h2>
+        </div>
+
+        <p className="text-[11px] text-slate-500">
+          Download the template, fill Name, Shop Name, Number, and Place, then upload the file.
+          Duplicate phone numbers are skipped.
+        </p>
+
+        {importError && (
+          <div className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center space-x-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span className="font-medium">{importError}</span>
+          </div>
+        )}
+
+        {importSuccess && (
+          <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex items-center space-x-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span className="font-medium">{importSuccess}</span>
+          </div>
+        )}
+
+        {skippedPreview.length > 0 && (
+          <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] space-y-1">
+            <div className="font-bold">Skipped rows</div>
+            {skippedPreview.map((item) => (
+              <div key={`${item.row}-${item.reason}`}>
+                Row {item.row}: {item.reason}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <button
+            type="button"
+            onClick={() => downloadTemplate('csv')}
+            className="inline-flex items-center justify-center space-x-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold rounded-lg text-xs transition"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Download CSV Template</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadTemplate('xlsx')}
+            className="inline-flex items-center justify-center space-x-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold rounded-lg text-xs transition"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Download XLSX Template</span>
+          </button>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+            onChange={(e) => {
+              setImportFile(e.target.files?.[0] || null);
+              setImportError(null);
+              setImportSuccess(null);
+              setSkippedPreview([]);
+            }}
+            className="flex-1 text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-semibold hover:file:bg-sky-100"
+          />
+          <button
+            type="button"
+            onClick={handleImportLeads}
+            disabled={importing || !importFile}
+            className="inline-flex items-center justify-center space-x-1.5 px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-lg text-xs transition disabled:opacity-50"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>{importing ? 'Importing...' : 'Import File'}</span>
+          </button>
+        </div>
+      </div>
+
       {/* Directory Table */}
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         {/* Search Bar */}
@@ -294,7 +433,7 @@ export default function PotentialLeadsPage() {
                 <th className="py-2 px-3">Shop Name</th>
                 <th className="py-2 px-3">Number</th>
                 <th className="py-2 px-3">Place</th>
-                <th className="py-2 px-3">Date</th>
+                <th className="py-2 px-3">Date & Time</th>
                 <th className="py-2 px-3 text-right">Action</th>
               </tr>
             </thead>
@@ -319,7 +458,7 @@ export default function PotentialLeadsPage() {
                     <td className="py-1.5 px-3 font-mono text-slate-800">{lead.number}</td>
                     <td className="py-1.5 px-3 text-slate-700">{lead.place}</td>
                     <td className="py-1.5 px-3 text-slate-500 text-[11px]">
-                      {formatDisplayDate(lead.createdAt)}
+                      {formatDisplayDateTime(lead.createdAt)}
                     </td>
                     <td className="py-1.5 px-3 text-right">
                       <button
