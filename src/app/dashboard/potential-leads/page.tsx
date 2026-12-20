@@ -12,7 +12,7 @@ import {
   Download,
   FileSpreadsheet,
 } from 'lucide-react';
-import { formatDisplayDateTime } from '@/lib/format-date';
+import { formatDisplayDate } from '@/lib/format-date';
 
 interface PotentialLead {
   _id: string;
@@ -433,7 +433,7 @@ export default function PotentialLeadsPage() {
                 <th className="py-2 px-3">Shop Name</th>
                 <th className="py-2 px-3">Number</th>
                 <th className="py-2 px-3">Place</th>
-                <th className="py-2 px-3">Date & Time</th>
+                <th className="py-2 px-3">Date</th>
                 <th className="py-2 px-3 text-right">Action</th>
               </tr>
             </thead>
@@ -458,7 +458,7 @@ export default function PotentialLeadsPage() {
                     <td className="py-1.5 px-3 font-mono text-slate-800">{lead.number}</td>
                     <td className="py-1.5 px-3 text-slate-700">{lead.place}</td>
                     <td className="py-1.5 px-3 text-slate-500 text-[11px]">
-                      {formatDisplayDateTime(lead.createdAt)}
+                      {formatDisplayDate(lead.createdAt)}
                     </td>
                     <td className="py-1.5 px-3 text-right">
                       <button
