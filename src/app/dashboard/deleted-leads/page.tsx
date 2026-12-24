@@ -23,6 +23,14 @@ import {
   X,
 } from 'lucide-react';
 import { formatDisplayDate, formatDisplayDateTime } from '@/lib/format-date';
+import { isPaidPlan, resolvePaidPlan } from '@/lib/subscriptions';
+
+function archivedPlanLabel(plan?: string) {
+  const resolved = resolvePaidPlan({ plan });
+  if (!isPaidPlan(plan)) return 'Trial';
+  if (resolved.id === 'paid' || resolved.id === 'legacy_monthly') return 'Paid';
+  return resolved.name;
+}
 
 interface DeletedLead {
   _id: string;
@@ -206,7 +214,7 @@ export default function DeletedLeadsPage() {
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              Pro Plan Leads
+              Paid Plan Leads
             </span>
             <div className="p-2 bg-sky-50 text-sky-600 rounded-xl border border-sky-100">
               <Shield className="w-4 h-4" />
@@ -277,7 +285,7 @@ export default function DeletedLeadsPage() {
             >
               <option value="all">All Subscriptions</option>
               <option value="trial">Trial Plan</option>
-              <option value="pro">Pro Plan</option>
+              <option value="paid">Paid Plans</option>
             </select>
           </div>
         </div>
@@ -384,8 +392,8 @@ export default function DeletedLeadsPage() {
 
                     {/* Plan at Deletion */}
                     <td className="py-3.5 px-5">
-                      <div className="font-bold text-slate-900 capitalize text-xs">
-                        {lead.subscriptionPlan || 'trial'}
+                      <div className="font-bold text-slate-900 text-xs">
+                        {archivedPlanLabel(lead.subscriptionPlan)}
                       </div>
                       <span className="inline-block mt-0.5 px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded text-[10px] font-semibold capitalize">
                         {lead.subscriptionStatus || 'expired'}
@@ -520,8 +528,8 @@ export default function DeletedLeadsPage() {
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <div>
                     <span className="text-slate-400 font-medium block">Subscription Plan:</span>
-                    <span className="font-bold text-sky-700 capitalize">
-                      {selectedLead.subscriptionPlan}
+                    <span className="font-bold text-sky-700">
+                      {archivedPlanLabel(selectedLead.subscriptionPlan)}
                     </span>
                   </div>
                   <div>

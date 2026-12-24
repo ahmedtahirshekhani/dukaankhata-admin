@@ -45,8 +45,13 @@ export async function GET(request: Request) {
       ];
     }
 
-    if (plan !== 'all') {
-      query.subscriptionPlan = plan.toLowerCase();
+    const planKey = plan.toLowerCase();
+    if (planKey === 'trial') {
+      query.subscriptionPlan = 'trial';
+    } else if (planKey === 'paid' || planKey === 'pro' || planKey === 'starter' || planKey === 'growth') {
+      query.subscriptionPlan = { $in: ['pro', 'starter', 'growth', 'enterprise'] };
+    } else if (planKey !== 'all') {
+      query.subscriptionPlan = planKey;
     }
 
     const sortFieldMap: Record<string, string> = {
@@ -66,7 +71,7 @@ export async function GET(request: Request) {
     const [totalLeads, trialLeads, proLeads, recent30Days, leads] = await Promise.all([
       collection.countDocuments(query),
       collection.countDocuments({ subscriptionPlan: 'trial' }),
-      collection.countDocuments({ subscriptionPlan: 'pro' }),
+      collection.countDocuments({ subscriptionPlan: { $in: ['pro', 'starter', 'growth', 'enterprise'] } }),
       collection.countDocuments({ deletedAt: { $gte: thirtyDaysAgo } }),
       collection
         .find(query)

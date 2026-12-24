@@ -55,6 +55,10 @@ export function buildUsersListPipeline(params: UsersQueryParams, now: Date) {
       subPlan: {
         $toLower: { $ifNull: ['$subscription.plan', 'trial'] },
       },
+      billingCycle: {
+        $toLower: { $ifNull: ['$subscription.billingCycle', ''] },
+      },
+      subAmount: { $ifNull: ['$subscription.amount', 0] },
       subStat: {
         $ifNull: ['$subscription.status', 'in_trial'],
       },
@@ -73,21 +77,70 @@ export function buildUsersListPipeline(params: UsersQueryParams, now: Date) {
   // Post-computed-field filters (search, plan, subState)
   const postMatch: Record<string, unknown> = {};
 
+  const extraFilters: Record<string, unknown>[] = [];
+
   if (search.trim()) {
     const regex = { $regex: search.trim(), $options: 'i' };
-    postMatch.$or = [
-      { name: regex },
-      { email: regex },
-      { phone: regex },
-      { shopName: regex },
-      { 'shops.name': regex },
-      { 'shops.ownerName': regex },
-      { 'comments.text': regex },
-    ];
+    extraFilters.push({
+      $or: [
+        { name: regex },
+        { email: regex },
+        { phone: regex },
+        { shopName: regex },
+        { 'shops.name': regex },
+        { 'shops.ownerName': regex },
+        { 'comments.text': regex },
+      ],
+    });
   }
 
-  if (plan !== 'all') {
-    postMatch.subPlan = plan.toLowerCase();
+  const planKey = plan.toLowerCase();
+  if (planKey === 'trial') {
+    extraFilters.push({ subPlan: 'trial' });
+  } else if (planKey === 'starter' || planKey === '6month') {
+    extraFilters.push({
+      $or: [
+        { subPlan: 'starter' },
+        {
+          $and: [
+            { subPlan: { $in: ['pro', 'paid'] } },
+            {
+              $or: [
+                { billingCycle: { $in: ['6month', '6months', 'starter'] } },
+                { subAmount: 5000 },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  } else if (planKey === 'growth' || planKey === 'yearly') {
+    extraFilters.push({
+      $or: [
+        { subPlan: 'growth' },
+        {
+          $and: [
+            { subPlan: { $in: ['pro', 'paid'] } },
+            {
+              $or: [
+                { billingCycle: { $in: ['yearly', 'annual', '12month', 'growth'] } },
+                { subAmount: 10000 },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  } else if (planKey === 'pro' || planKey === 'paid') {
+    extraFilters.push({ subPlan: { $in: ['pro', 'starter', 'growth', 'enterprise', 'paid'] } });
+  } else if (planKey !== 'all') {
+    extraFilters.push({ subPlan: planKey });
+  }
+
+  if (extraFilters.length === 1) {
+    Object.assign(postMatch, extraFilters[0]);
+  } else if (extraFilters.length > 1) {
+    postMatch.$and = extraFilters;
   }
 
   if (subState === 'active') {

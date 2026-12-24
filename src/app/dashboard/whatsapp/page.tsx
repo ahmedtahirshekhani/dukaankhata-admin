@@ -947,9 +947,9 @@ export default function WhatsAppAdminPage() {
     } else if (targetFilter === 'inactive90') {
       result = users.filter((u) => !u.lastActivity || new Date(u.lastActivity) <= daysAgo(90));
     } else if (targetFilter === 'pro') {
-      result = users.filter((u) => u.subscription?.plan === 'pro');
+      result = users.filter((u) => ['pro', 'starter', 'growth', 'enterprise'].includes((u.subscription?.plan || '').toLowerCase()));
     } else if (targetFilter === 'free') {
-      result = users.filter((u) => u.subscription?.plan !== 'pro');
+      result = users.filter((u) => !['pro', 'starter', 'growth', 'enterprise'].includes((u.subscription?.plan || '').toLowerCase()));
     } else if (targetFilter === 'active') {
       result = users.filter((u) => u.status !== 'suspended' && u.status !== 'blocked');
     } else if (targetFilter === 'suspended') {
@@ -1711,7 +1711,7 @@ export default function WhatsAppAdminPage() {
                       : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                   }`}
                 >
-                  Pro Plan ({users.filter((u) => u.subscription?.plan === 'pro').length})
+                  Paid Plans ({users.filter((u) => ['pro', 'starter', 'growth', 'enterprise'].includes((u.subscription?.plan || '').toLowerCase())).length})
                 </button>
                 <button
                   onClick={() => handleTargetFilterChange('inactive7')}

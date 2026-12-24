@@ -1,6 +1,7 @@
 export const PENDING_PAYMENT_STATUSES = ['payment_pending', 'payment_expire'] as const;
 
-export type BillingCycle = 'monthly' | 'yearly';
+export type BillingCycle = '6month' | 'yearly';
+export type StoredBillingCycle = BillingCycle | 'monthly';
 export type AccessStatus =
   | 'active'
   | 'trial'
@@ -9,8 +10,48 @@ export type AccessStatus =
   | 'login_blocked'
   | 'expired';
 
-export const PRO_MONTHLY_AMOUNT = 1000;
-export const PRO_YEARLY_AMOUNT = 10000;
+export const STARTER_AMOUNT = 5000;
+export const GROWTH_AMOUNT = 10000;
+export const LEGACY_MONTHLY_AMOUNT = 1000;
+export const PRO_MONTHLY_AMOUNT = LEGACY_MONTHLY_AMOUNT;
+export const PRO_YEARLY_AMOUNT = GROWTH_AMOUNT;
+export const MAX_TRIAL_EXTENSION_DAYS = 7;
+
+export const PAID_PLAN_OPTIONS: {
+  id: 'starter' | 'growth';
+  name: string;
+  durationLabel: string;
+  cycle: BillingCycle;
+  months: number;
+  amount: number;
+  badge?: string;
+}[] = [
+  {
+    id: 'starter',
+    name: 'Starter',
+    durationLabel: '6 Months',
+    cycle: '6month',
+    months: 6,
+    amount: STARTER_AMOUNT,
+    badge: 'Popular',
+  },
+  {
+    id: 'growth',
+    name: 'Growth',
+    durationLabel: '12 Months',
+    cycle: 'yearly',
+    months: 12,
+    amount: GROWTH_AMOUNT,
+    badge: 'Recommended',
+  },
+];
+
+export function isTrialSubscription(plan?: string, status?: string): boolean {
+  const subPlan = (plan || 'trial').toLowerCase();
+  const subStatus = (status || '').toLowerCase();
+  if (isPaidPlan(subPlan)) return false;
+  return subPlan === 'trial' || subStatus === 'trial' || subStatus === 'in_trial';
+}
 
 export const ACCESS_STATUS_LABELS: Record<AccessStatus, string> = {
   active: 'Active',
@@ -21,12 +62,66 @@ export const ACCESS_STATUS_LABELS: Record<AccessStatus, string> = {
   expired: 'Expired',
 };
 
-export function getCycleDays(billingCycle: BillingCycle): number {
-  return billingCycle === 'yearly' ? 365 : 30;
+export function isPaidPlan(plan?: string): boolean {
+  const subPlan = (plan || '').toLowerCase();
+  return subPlan === 'pro' || subPlan === 'starter' || subPlan === 'growth' || subPlan === 'enterprise';
+}
+
+export function normalizeBillingCycle(value?: string | null): BillingCycle | 'monthly' | null {
+  const cycle = (value || '').toLowerCase().replace(/[\s_-]/g, '');
+  if (cycle === '6month' || cycle === '6months' || cycle === 'starter' || cycle === 'semiannual') {
+    return '6month';
+  }
+  if (cycle === 'yearly' || cycle === 'annual' || cycle === '12month' || cycle === '12months' || cycle === 'growth') {
+    return 'yearly';
+  }
+  if (cycle === 'monthly' || cycle === 'month') {
+    return 'monthly';
+  }
+  return null;
+}
+
+export function resolvePaidPlan(input: {
+  plan?: string;
+  billingCycle?: string | null;
+  amount?: number | null;
+}): { id: 'trial' | 'starter' | 'growth' | 'legacy_monthly' | 'paid'; name: string; durationLabel: string } {
+  const plan = (input.plan || 'trial').toLowerCase();
+  if (!isPaidPlan(plan) && plan !== 'pro') {
+    return { id: 'trial', name: 'Trial', durationLabel: '' };
+  }
+
+  const cycle = normalizeBillingCycle(input.billingCycle);
+  const amount = Number(input.amount || 0);
+
+  if (plan === 'starter' || cycle === '6month' || amount === STARTER_AMOUNT) {
+    return { id: 'starter', name: 'Starter', durationLabel: '6 Months' };
+  }
+  if (plan === 'growth' || cycle === 'yearly' || amount === GROWTH_AMOUNT) {
+    return { id: 'growth', name: 'Growth', durationLabel: '12 Months' };
+  }
+  if (cycle === 'monthly' || amount === LEGACY_MONTHLY_AMOUNT) {
+    return { id: 'legacy_monthly', name: 'Pro', durationLabel: 'Monthly' };
+  }
+  return { id: 'paid', name: 'Paid', durationLabel: '' };
+}
+
+export function getPaidPlanOption(cycle: BillingCycle) {
+  return PAID_PLAN_OPTIONS.find((opt) => opt.cycle === cycle) || PAID_PLAN_OPTIONS[0];
+}
+
+export function getCycleDays(billingCycle: BillingCycle | 'monthly'): number {
+  if (billingCycle === 'yearly') return 365;
+  if (billingCycle === '6month') return 182;
+  return 30;
 }
 
 export function getPlanAmount(billingCycle: BillingCycle): number {
-  return billingCycle === 'yearly' ? PRO_YEARLY_AMOUNT : PRO_MONTHLY_AMOUNT;
+  return billingCycle === 'yearly' ? GROWTH_AMOUNT : STARTER_AMOUNT;
+}
+
+export function getPlanMonths(billingCycle: BillingCycle): number {
+  return billingCycle === 'yearly' ? 12 : 6;
 }
 
 export function daysBetween(start: Date, end: Date): number {
@@ -35,6 +130,16 @@ export function daysBetween(start: Date, end: Date): number {
 
 export function addDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
+export function addMonths(date: Date, months: number): Date {
+  const next = new Date(date.getTime());
+  const day = next.getDate();
+  next.setMonth(next.getMonth() + months);
+  if (next.getDate() < day) {
+    next.setDate(0);
+  }
+  return next;
 }
 
 export function computeNextCycleEnd(billingCycleEnd: Date, cycleDays: number, now: Date): Date {
@@ -108,7 +213,7 @@ export function getEffectiveSubscription<T extends SubscriptionRecord>(subs: T[]
   );
 
   return (
-    sorted.find((s) => s.plan === 'pro' && s.status === 'active') ||
+    sorted.find((s) => isPaidPlan(s.plan) && s.status === 'active') ||
     sorted.find((s) => s.status === 'active') ||
     sorted.find((s) => isPendingPaymentStatus(s.status)) ||
     sorted[0]

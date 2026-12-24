@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { verifyToken } from '@/lib/auth';
 import { getDatabase, COLLECTIONS } from '@/lib/db/mongodb';
 import { getSourceDatabase, SOURCE_COLLECTIONS } from '@/lib/db/source-mongodb';
-import { PENDING_PAYMENT_STATUSES } from '@/lib/subscriptions';
+import { PENDING_PAYMENT_STATUSES, normalizeBillingCycle } from '@/lib/subscriptions';
 import { buildUserShopsMap } from '@/lib/admin/resolve-user-shops';
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
@@ -204,7 +204,7 @@ export async function POST(request: Request) {
         effectiveSub?.expiry_date || effectiveSub?.billing_cycle_end ||
         user.subscription?.expiresAt || null;
       const subAmount = effectiveSub?.amount || 0;
-      const subBillingCycle = effectiveSub?.billing_cycle || null;
+      const subBillingCycle = normalizeBillingCycle(effectiveSub?.billing_cycle) || effectiveSub?.billing_cycle || null;
       const primaryShopName = primaryShop?.name || user.shopName || '';
 
       const existingDoc = existingDocMap.get(userIdStr) || (userEmail ? existingDocMap.get(userEmail) : null);
@@ -351,7 +351,7 @@ export async function POST(request: Request) {
 function pickEffectiveSubscription(subs: any[]): any | undefined {
   if (!subs.length) return undefined;
   return (
-    subs.find((s) => s.plan === 'pro' && s.status === 'active') ||
+    subs.find((s) => ['pro', 'starter', 'growth', 'enterprise'].includes(String(s.plan || '').toLowerCase()) && s.status === 'active') ||
     subs.find((s) => s.status === 'active') ||
     subs.find((s) => PENDING_PAYMENT_STATUSES.includes(s.status as any)) ||
     subs[0]

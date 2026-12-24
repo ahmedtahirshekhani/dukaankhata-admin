@@ -3,9 +3,12 @@ import { getDatabase, COLLECTIONS, toObjectId } from '@/lib/db/mongodb';
 import { cookies } from 'next/headers';
 import { verifyToken } from '@/lib/auth';
 import {
-  addDays,
-  getCycleDays,
+  addMonths,
+  getPaidPlanOption,
   getPlanAmount,
+  getPlanMonths,
+  isPaidPlan,
+  normalizeBillingCycle,
   type BillingCycle,
 } from '@/lib/subscriptions';
 import { formatDisplayDate } from '@/lib/format-date';
@@ -30,12 +33,18 @@ export async function POST(
     const db = await getDatabase();
     const { id } = await params;
 
-    let billingCycle: BillingCycle = 'monthly';
+    let billingCycle: BillingCycle = '6month';
 
     try {
       const body = await request.json();
-      if (body.billingCycle === 'monthly' || body.billingCycle === 'yearly') {
-        billingCycle = body.billingCycle;
+      const requested = normalizeBillingCycle(body.billingCycle || body.plan);
+      if (requested === '6month' || requested === 'yearly') {
+        billingCycle = requested;
+      } else if (body.billingCycle || body.plan) {
+        return NextResponse.json(
+          { error: 'Choose Starter (6 Months) or Growth (12 Months).' },
+          { status: 400 }
+        );
       }
     } catch {
       // body optional
@@ -54,19 +63,18 @@ export async function POST(
     }
 
     const now = new Date();
-    const cycleDays = getCycleDays(billingCycle);
+    const months = getPlanMonths(billingCycle);
     const amount = getPlanAmount(billingCycle);
+    const planOption = getPaidPlanOption(billingCycle);
 
-    // Calculate new expiry from current expiry or now
     const currentExpiry = user.subscription?.expiresAt
       ? new Date(user.subscription.expiresAt)
       : null;
 
     const baseDate =
       currentExpiry && currentExpiry > now ? currentExpiry : now;
-    const newEnd = addDays(baseDate, cycleDays);
+    const newEnd = addMonths(baseDate, months);
 
-    // Update subscription in-place on current_users (Admin DB)
     const subscriptionUpdate = {
       'subscription.plan': 'pro',
       'subscription.status': 'active',
@@ -82,7 +90,6 @@ export async function POST(
       { $set: subscriptionUpdate }
     );
 
-    // Sync renewal back to Source DB (Main Dukaankhata) if connected
     try {
       const { getSourceDatabase, SOURCE_COLLECTIONS } = await import('@/lib/db/source-mongodb');
       const sourceDb = await getSourceDatabase();
@@ -95,7 +102,7 @@ export async function POST(
         origObjectId = null;
       }
 
-      const idFilterConditions: any[] = [];
+      const idFilterConditions: Record<string, unknown>[] = [];
       if (origObjectId) {
         idFilterConditions.push({ user_id: origObjectId });
         idFilterConditions.push({ user_id: origObjectId.toString() });
@@ -108,7 +115,6 @@ export async function POST(
 
       const subMatchFilter = idFilterConditions.length > 0 ? { $or: idFilterConditions } : { email: user.email };
 
-      // Update or insert subscription record in Source DB (dukaankhata-prod.subscriptions)
       await sourceDb.collection(SOURCE_COLLECTIONS.SUBSCRIPTIONS).updateOne(
         subMatchFilter,
         {
@@ -133,8 +139,7 @@ export async function POST(
         { upsert: true }
       );
 
-      // Also ensure user in Source DB (dukaankhata-prod.users) is active & undeleted
-      const userMatchConditions: any[] = [];
+      const userMatchConditions: Record<string, unknown>[] = [];
       if (origObjectId) {
         userMatchConditions.push({ _id: origObjectId });
       }
@@ -158,9 +163,10 @@ export async function POST(
       console.warn('Could not sync renewal to source DB:', sourceErr);
     }
 
-    const message = `Pro subscription ${
-      user.subscription?.plan === 'pro' ? 'renewed' : 'activated'
-    } for ${user.name} (${billingCycle}) until ${formatDisplayDate(newEnd)}`;
+    const alreadyPaid = isPaidPlan(user.subscription?.plan);
+    const message = `${planOption.name} (${planOption.durationLabel}) ${
+      alreadyPaid ? 'renewed' : 'activated'
+    } for ${user.name} until ${formatDisplayDate(newEnd)}`;
 
     return NextResponse.json({
       success: true,
@@ -173,8 +179,9 @@ export async function POST(
         billingCycle,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Internal server error';
     console.error('Subscription renewal error:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

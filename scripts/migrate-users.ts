@@ -15,6 +15,7 @@ import { MongoClient, ObjectId } from 'mongodb';
 import { config } from 'dotenv';
 import { resolve } from 'path';
 import { buildUserShopsMap } from '../src/lib/admin/resolve-user-shops';
+import { normalizeBillingCycle } from '../src/lib/subscriptions';
 
 config({ path: resolve(__dirname, '..', '.env') });
 
@@ -37,7 +38,7 @@ const PENDING_PAYMENT_STATUSES = ['payment_pending', 'payment_expire'];
 function pickEffectiveSubscription(subs: any[]): any | undefined {
   if (!subs.length) return undefined;
   return (
-    subs.find((s) => s.plan === 'pro' && s.status === 'active') ||
+    subs.find((s) => ['pro', 'starter', 'growth', 'enterprise'].includes(String(s.plan || '').toLowerCase()) && s.status === 'active') ||
     subs.find((s) => s.status === 'active') ||
     subs.find((s) => PENDING_PAYMENT_STATUSES.includes(s.status)) ||
     subs[0]
@@ -221,7 +222,7 @@ async function main() {
         effectiveSub?.expiry_date || effectiveSub?.billing_cycle_end ||
         user.subscription?.expiresAt || null;
       const subAmount = effectiveSub?.amount || 0;
-      const subBillingCycle = effectiveSub?.billing_cycle || null;
+      const subBillingCycle = normalizeBillingCycle(effectiveSub?.billing_cycle) || effectiveSub?.billing_cycle || null;
       const primaryShopName = primaryShop?.name || user.shopName || '';
 
       const existingDoc = existingDocMap.get(userIdStr) || (userEmail ? existingDocMap.get(userEmail) : null);

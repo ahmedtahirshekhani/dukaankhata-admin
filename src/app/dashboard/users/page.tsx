@@ -27,12 +27,17 @@ import {
   MessageCircle,
   Send,
   X,
+  CalendarPlus,
 } from 'lucide-react';
 import {
+  addDays,
+  addMonths,
   canDeleteMerchant,
-  getCycleDays,
-  PRO_MONTHLY_AMOUNT,
-  PRO_YEARLY_AMOUNT,
+  isPaidPlan,
+  isTrialSubscription,
+  MAX_TRIAL_EXTENSION_DAYS,
+  PAID_PLAN_OPTIONS,
+  resolvePaidPlan,
   type BillingCycle,
 } from '@/lib/subscriptions';
 import { formatDisplayDate, formatDisplayDateTime, formatTimeAgo } from '@/lib/format-date';
@@ -76,10 +81,7 @@ interface User {
 
 type SortField = 'lastActivity' | 'name' | 'shopName' | 'expiry' | 'revenue' | 'orders' | 'createdAt';
 
-const PRO_BILLING_OPTIONS: { label: string; cycle: BillingCycle; days: number; amount: number }[] = [
-  { label: 'Monthly', cycle: 'monthly', days: getCycleDays('monthly'), amount: PRO_MONTHLY_AMOUNT },
-  { label: 'Yearly', cycle: 'yearly', days: getCycleDays('yearly'), amount: PRO_YEARLY_AMOUNT },
-];
+const DEFAULT_PAID_CYCLE: BillingCycle = '6month';
 
 export default function UsersManagementPage() {
   const [users, setUsers] = useState<User[]>([]);
@@ -106,9 +108,14 @@ export default function UsersManagementPage() {
 
   // Renewal Modal State
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [renewalDays, setRenewalDays] = useState(30);
-  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>(DEFAULT_PAID_CYCLE);
   const [renewing, setRenewing] = useState(false);
+
+  // Trial extension modal (1–7 days)
+  const [trialUser, setTrialUser] = useState<User | null>(null);
+  const [trialDays, setTrialDays] = useState(1);
+  const [extendingTrial, setExtendingTrial] = useState(false);
+  const [trialError, setTrialError] = useState<string | null>(null);
 
   // Delete Confirmation Modal State ((blocked or expired) and inactive 60+ days)
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
@@ -250,8 +257,6 @@ export default function UsersManagementPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          days: renewalDays,
-          plan: 'pro',
           billingCycle,
         }),
       });
@@ -266,6 +271,34 @@ export default function UsersManagementPage() {
       console.error('Renewal error:', err);
     } finally {
       setRenewing(false);
+    }
+  };
+
+  const handleExtendTrial = async () => {
+    if (!trialUser) return;
+    const days = Math.min(MAX_TRIAL_EXTENSION_DAYS, Math.max(1, Math.floor(trialDays)));
+    setExtendingTrial(true);
+    setTrialError(null);
+    try {
+      const res = await fetch(`/api/admin/users/${trialUser._id}/extend-trial`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ days }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setActionSuccess(data.message);
+        setTimeout(() => setActionSuccess(''), 4000);
+        setTrialUser(null);
+        fetchUsers();
+      } else {
+        setTrialError(data.error || 'Could not extend trial.');
+      }
+    } catch (err) {
+      console.error('Trial extension error:', err);
+      setTrialError('Could not extend trial.');
+    } finally {
+      setExtendingTrial(false);
     }
   };
 
@@ -592,7 +625,9 @@ export default function UsersManagementPage() {
             >
               <option value="all">All Plans</option>
               <option value="trial">Trial Plan</option>
-              <option value="pro">Pro Plan</option>
+              <option value="starter">Starter (6 Months)</option>
+              <option value="growth">Growth (12 Months)</option>
+              <option value="paid">All Paid Plans</option>
             </select>
           </div>
 
@@ -863,7 +898,13 @@ export default function UsersManagementPage() {
                       {/* Subscription Plan */}
                       <td className="py-3.5 px-5">
                         <div className="font-bold text-sky-700 text-xs">
-                          <span className="capitalize">{user.subscription?.plan || 'trial'}</span>{' '}
+                          <span>
+                            {resolvePaidPlan({
+                              plan: user.subscription?.plan,
+                              billingCycle: user.subscription?.billingCycle,
+                              amount: user.subscription?.amount,
+                            }).name}
+                          </span>{' '}
                           <span
                             className={`text-[11px] font-semibold ${
                               isBlocked || isExpired ? 'text-rose-600' : 'text-slate-500'
@@ -889,16 +930,18 @@ export default function UsersManagementPage() {
 
                       {/* Billing */}
                       <td className="py-3.5 px-5">
-                        {user.subscription?.plan === 'pro' ? (
+                        {isPaidPlan(user.subscription?.plan) ? (
                           <>
                             <div className="font-bold text-slate-900 text-[11px]">
                               Rs. {(user.subscription.amount || 0).toLocaleString()}
                             </div>
-                            {user.subscription.billingCycle && (
-                              <div className="text-[10px] text-slate-500 capitalize mt-0.5">
-                                {user.subscription.billingCycle}
-                              </div>
-                            )}
+                            <div className="text-[10px] text-slate-500 mt-0.5">
+                              {resolvePaidPlan({
+                                plan: user.subscription?.plan,
+                                billingCycle: user.subscription?.billingCycle,
+                                amount: user.subscription?.amount,
+                              }).durationLabel || 'Paid plan'}
+                            </div>
                           </>
                         ) : (
                           <span className="text-slate-400 text-[11px]">Free trial</span>
@@ -941,7 +984,7 @@ export default function UsersManagementPage() {
 
                       {/* Actions */}
                       <td className="py-3.5 px-5">
-                        <div className="flex items-center justify-center space-x-1.5">
+                        <div className="flex items-center justify-center flex-wrap gap-1.5">
                           {/* WHATSAPP BUTTON */}
                           <Link
                             href={`/dashboard/whatsapp?userId=${user._id}`}
@@ -973,12 +1016,36 @@ export default function UsersManagementPage() {
                             )}
                           </button>
 
+                          {/* EXTEND TRIAL (trial merchants only, max 7 days) */}
+                          {user.role !== 'admin' &&
+                            isTrialSubscription(user.subscription?.plan, user.subscription?.status) && (
+                              <button
+                                onClick={() => {
+                                  setTrialUser(user);
+                                  setTrialDays(1);
+                                  setTrialError(null);
+                                }}
+                                title={`Extend trial by up to ${MAX_TRIAL_EXTENSION_DAYS} days`}
+                                className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-semibold flex items-center space-x-1 transition"
+                              >
+                                <CalendarPlus className="w-3 h-3 text-amber-600" />
+                                <span>Extend</span>
+                              </button>
+                            )}
+
                           {/* RENEW BUTTON */}
                           <button
                             onClick={() => {
                               setSelectedUser(user);
-                              setBillingCycle('monthly');
-                              setRenewalDays(30);
+                              setBillingCycle(
+                                resolvePaidPlan({
+                                  plan: user.subscription?.plan,
+                                  billingCycle: user.subscription?.billingCycle,
+                                  amount: user.subscription?.amount,
+                                }).id === 'growth'
+                                  ? 'yearly'
+                                  : DEFAULT_PAID_CYCLE
+                              );
                             }}
                             className="px-2 py-1 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold flex items-center space-x-1 shadow-xs transition"
                           >
@@ -1054,6 +1121,107 @@ export default function UsersManagementPage() {
         )}
       </div>
 
+      {/* EXTEND TRIAL MODAL */}
+      {trialUser && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-slate-900 text-sm flex items-center space-x-2">
+                <CalendarPlus className="w-4 h-4 text-amber-500" />
+                <span>Extend Trial: {trialUser.name}</span>
+              </h3>
+              <button onClick={() => setTrialUser(null)} className="text-slate-400 hover:text-slate-700">✕</button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <p className="text-slate-500">
+                Choose how many days to add. Maximum allowed is {MAX_TRIAL_EXTENSION_DAYS} days.
+              </p>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">
+                  Extra trial days
+                </label>
+                <div className="grid grid-cols-7 gap-1.5">
+                  {Array.from({ length: MAX_TRIAL_EXTENSION_DAYS }, (_, i) => i + 1).map((day) => (
+                    <button
+                      key={day}
+                      type="button"
+                      onClick={() => setTrialDays(day)}
+                      className={`py-2 rounded-xl font-semibold border transition ${
+                        trialDays === day
+                          ? 'bg-amber-500 text-white border-amber-500'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-amber-50'
+                      }`}
+                    >
+                      {day}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">
+                  Or enter days (1–{MAX_TRIAL_EXTENSION_DAYS})
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={MAX_TRIAL_EXTENSION_DAYS}
+                  value={trialDays}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    if (!Number.isFinite(next)) return;
+                    setTrialDays(Math.min(MAX_TRIAL_EXTENSION_DAYS, Math.max(1, Math.floor(next))));
+                  }}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                />
+              </div>
+              {(() => {
+                const currentExpiry = trialUser.subscription?.expiresAt
+                  ? new Date(trialUser.subscription.expiresAt)
+                  : null;
+                const now = new Date();
+                const baseDate =
+                  currentExpiry && !Number.isNaN(currentExpiry.getTime()) && currentExpiry > now
+                    ? currentExpiry
+                    : now;
+                const newEnd = addDays(baseDate, trialDays);
+                return (
+                  <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl text-[11px] text-amber-900 space-y-1">
+                    <div>
+                      Current expiry:{' '}
+                      <span className="font-bold">{formatDisplayDate(currentExpiry)}</span>
+                    </div>
+                    <div>
+                      New expiry:{' '}
+                      <span className="font-bold">{formatDisplayDate(newEnd)}</span>
+                    </div>
+                  </div>
+                );
+              })()}
+              {trialError && (
+                <p className="text-[11px] text-rose-600 font-medium">{trialError}</p>
+              )}
+            </div>
+
+            <div className="flex items-center space-x-3 pt-2">
+              <button
+                onClick={() => setTrialUser(null)}
+                className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleExtendTrial}
+                disabled={extendingTrial}
+                className="flex-1 py-2 bg-amber-500 hover:bg-amber-600 text-white font-semibold rounded-xl text-xs shadow-md shadow-amber-500/20 flex items-center justify-center space-x-1 disabled:opacity-50"
+              >
+                {extendingTrial ? 'Saving...' : `Extend ${trialDays} day${trialDays === 1 ? '' : 's'}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* RENEWAL MODAL */}
       {selectedUser && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
@@ -1061,7 +1229,7 @@ export default function UsersManagementPage() {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-sm flex items-center space-x-2">
                 <Zap className="w-4 h-4 text-amber-500 fill-amber-500" />
-                <span>Renew Pro Plan: {selectedUser.name}</span>
+                <span>Activate / Renew Plan: {selectedUser.name}</span>
               </h3>
               <button onClick={() => setSelectedUser(null)} className="text-slate-400 hover:text-slate-700">✕</button>
             </div>
@@ -1069,30 +1237,54 @@ export default function UsersManagementPage() {
             <div className="space-y-3 text-xs">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">
-                  Billing Cycle
+                  Plan
                 </label>
                 <div className="grid grid-cols-2 gap-2">
-                  {PRO_BILLING_OPTIONS.map((opt) => (
+                  {PAID_PLAN_OPTIONS.map((opt) => (
                     <button
                       key={opt.cycle}
                       type="button"
-                      onClick={() => {
-                        setBillingCycle(opt.cycle);
-                        setRenewalDays(opt.days);
-                      }}
-                      className={`py-2.5 rounded-xl font-semibold border transition flex flex-col items-center ${
+                      onClick={() => setBillingCycle(opt.cycle)}
+                      className={`py-2.5 px-2 rounded-xl font-semibold border transition flex flex-col items-center ${
                         billingCycle === opt.cycle
                           ? 'bg-emerald-600 text-white border-emerald-600'
                           : 'bg-slate-50 text-slate-600 border-slate-200'
                       }`}
                     >
-                      <span>{opt.label}</span>
+                      {opt.badge && (
+                        <span className={`text-[9px] font-black uppercase tracking-wider mb-1 ${
+                          billingCycle === opt.cycle ? 'text-emerald-100' : 'text-sky-600'
+                        }`}>
+                          {opt.badge}
+                        </span>
+                      )}
+                      <span>{opt.name}</span>
+                      <span className="text-[10px] font-bold mt-0.5 opacity-90">
+                        {opt.durationLabel}
+                      </span>
                       <span className="text-[10px] font-bold mt-0.5 opacity-90">
                         Rs. {opt.amount.toLocaleString()}
                       </span>
                     </button>
                   ))}
                 </div>
+                {(() => {
+                  const selectedPlan = PAID_PLAN_OPTIONS.find((opt) => opt.cycle === billingCycle) || PAID_PLAN_OPTIONS[0];
+                  const currentExpiry = selectedUser.subscription?.expiresAt
+                    ? new Date(selectedUser.subscription.expiresAt)
+                    : null;
+                  const now = new Date();
+                  const baseDate =
+                    currentExpiry && !Number.isNaN(currentExpiry.getTime()) && currentExpiry > now
+                      ? currentExpiry
+                      : now;
+                  const newEnd = addMonths(baseDate, selectedPlan.months);
+                  return (
+                    <div className="mt-3 p-3 bg-emerald-50 border border-emerald-100 rounded-xl text-[11px] text-emerald-900">
+                      {selectedPlan.name} until <span className="font-bold">{formatDisplayDate(newEnd)}</span>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -1108,7 +1300,7 @@ export default function UsersManagementPage() {
                 disabled={renewing}
                 className="flex-1 py-2 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-xl text-xs shadow-md shadow-sky-600/20 flex items-center justify-center space-x-1 disabled:opacity-50"
               >
-                {renewing ? 'Saving...' : 'Confirm Renewal'}
+                {renewing ? 'Saving...' : 'Confirm Plan'}
               </button>
             </div>
           </div>
