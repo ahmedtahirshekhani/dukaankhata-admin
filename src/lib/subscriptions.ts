@@ -195,27 +195,58 @@ export function getAccessStatus(input: {
 }
 
 export function isPendingPaymentStatus(status?: string): boolean {
-  return PENDING_PAYMENT_STATUSES.includes(status as (typeof PENDING_PAYMENT_STATUSES)[number]);
+  const subStatus = (status || '').toLowerCase();
+  return (
+    PENDING_PAYMENT_STATUSES.includes(subStatus as (typeof PENDING_PAYMENT_STATUSES)[number]) ||
+    subStatus === 'pending'
+  );
 }
 
 export type SubscriptionRecord = {
+  _id?: unknown;
   status?: string;
   plan?: string;
   created_at?: Date | string;
-  expiry_date?: Date | string;
+  expiry_date?: Date | string | null;
+  billing_cycle_end?: Date | string | null;
 };
 
-export function getEffectiveSubscription<T extends SubscriptionRecord>(subs: T[]): T | undefined {
+function getSubscriptionExpiry(sub: SubscriptionRecord): Date | null {
+  const raw = sub.expiry_date || sub.billing_cycle_end;
+  if (!raw) return null;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function isCurrentAccessStatus(status?: string): boolean {
+  const subStatus = (status || '').toLowerCase();
+  return subStatus === 'active' || subStatus === 'in_trial' || subStatus === 'trial';
+}
+
+function isUnexpiredSubscription(sub: SubscriptionRecord, now: Date): boolean {
+  const expiry = getSubscriptionExpiry(sub);
+  return !!expiry && expiry > now;
+}
+
+export function getEffectiveSubscription<T extends SubscriptionRecord>(
+  subs: T[],
+  now: Date = new Date()
+): T | undefined {
   if (!subs.length) return undefined;
 
   const sorted = [...subs].sort(
     (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
   );
 
+  const current = sorted.filter(
+    (sub) => isCurrentAccessStatus(sub.status) && isUnexpiredSubscription(sub, now)
+  );
+
   return (
-    sorted.find((s) => isPaidPlan(s.plan) && s.status === 'active') ||
-    sorted.find((s) => s.status === 'active') ||
+    current.find((s) => isPaidPlan(s.plan)) ||
+    current[0] ||
     sorted.find((s) => isPendingPaymentStatus(s.status)) ||
+    sorted.find((s) => (s.status || '').toLowerCase() !== 'cancelled') ||
     sorted[0]
   );
 }

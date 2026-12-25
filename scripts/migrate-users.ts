@@ -15,7 +15,7 @@ import { MongoClient, ObjectId } from 'mongodb';
 import { config } from 'dotenv';
 import { resolve } from 'path';
 import { buildUserShopsMap } from '../src/lib/admin/resolve-user-shops';
-import { normalizeBillingCycle } from '../src/lib/subscriptions';
+import { getEffectiveSubscription, normalizeBillingCycle } from '../src/lib/subscriptions';
 
 config({ path: resolve(__dirname, '..', '.env') });
 
@@ -33,17 +33,6 @@ const SOURCE_COLLECTIONS = {
   WHATSAPP_LOGS: 'whatsapp_logs',
 };
 
-const PENDING_PAYMENT_STATUSES = ['payment_pending', 'payment_expire'];
-
-function pickEffectiveSubscription(subs: any[]): any | undefined {
-  if (!subs.length) return undefined;
-  return (
-    subs.find((s) => ['pro', 'starter', 'growth', 'enterprise'].includes(String(s.plan || '').toLowerCase()) && s.status === 'active') ||
-    subs.find((s) => s.status === 'active') ||
-    subs.find((s) => PENDING_PAYMENT_STATUSES.includes(s.status)) ||
-    subs[0]
-  );
-}
 
 function log(msg: string) {
   const ts = new Date().toISOString().replace('T', ' ').slice(0, 19);
@@ -206,7 +195,7 @@ async function main() {
         ? allShops.find((s) => s._id?.toString() === primaryShop.shopId)
         : undefined;
       const userSubs = subMap.get(userIdStr) || (userEmail ? subMap.get(userEmail) : []) || [];
-      const effectiveSub = pickEffectiveSubscription(userSubs);
+      const effectiveSub = getEffectiveSubscription(userSubs);
       const orderStat = orderStatMap.get(userIdStr) || { totalOrders: 0, totalRevenue: 0 };
 
       const resolvedPhone =

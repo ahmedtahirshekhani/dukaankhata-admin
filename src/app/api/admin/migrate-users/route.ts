@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { verifyToken } from '@/lib/auth';
 import { getDatabase, COLLECTIONS } from '@/lib/db/mongodb';
 import { getSourceDatabase, SOURCE_COLLECTIONS } from '@/lib/db/source-mongodb';
-import { PENDING_PAYMENT_STATUSES, normalizeBillingCycle } from '@/lib/subscriptions';
+import { getEffectiveSubscription, normalizeBillingCycle } from '@/lib/subscriptions';
 import { buildUserShopsMap } from '@/lib/admin/resolve-user-shops';
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
@@ -188,7 +188,7 @@ export async function POST(request: Request) {
         ? allShops.find((s) => s._id?.toString() === primaryShop.shopId)
         : undefined;
       const userSubs = subMap.get(userIdStr) || (userEmail ? subMap.get(userEmail) : []) || [];
-      const effectiveSub = pickEffectiveSubscription(userSubs);
+      const effectiveSub = getEffectiveSubscription(userSubs);
       const orderStat = orderStatMap.get(userIdStr) || { totalOrders: 0, totalRevenue: 0 };
 
       const resolvedPhone =
@@ -346,14 +346,4 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
-}
-
-function pickEffectiveSubscription(subs: any[]): any | undefined {
-  if (!subs.length) return undefined;
-  return (
-    subs.find((s) => ['pro', 'starter', 'growth', 'enterprise'].includes(String(s.plan || '').toLowerCase()) && s.status === 'active') ||
-    subs.find((s) => s.status === 'active') ||
-    subs.find((s) => PENDING_PAYMENT_STATUSES.includes(s.status as any)) ||
-    subs[0]
-  );
 }

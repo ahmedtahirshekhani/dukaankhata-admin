@@ -2,8 +2,13 @@ import { NextResponse } from 'next/server';
 import { getDatabase, COLLECTIONS, toObjectId } from '@/lib/db/mongodb';
 import { cookies } from 'next/headers';
 import { verifyToken } from '@/lib/auth';
-import { addDays, isTrialSubscription, MAX_TRIAL_EXTENSION_DAYS } from '@/lib/subscriptions';
+import { addDays, getEffectiveSubscription, isTrialSubscription, MAX_TRIAL_EXTENSION_DAYS } from '@/lib/subscriptions';
 import { formatDisplayDate } from '@/lib/format-date';
+import {
+  buildSourceSubscriptionFilter,
+  cancelSupersededSourceSubscriptions,
+  listSourceSubscriptions,
+} from '@/lib/admin/source-subscriptions';
 import { ObjectId } from 'mongodb';
 
 async function checkAdmin() {
@@ -58,7 +63,32 @@ export async function POST(
       return NextResponse.json({ error: 'Admin accounts cannot receive a trial extension.' }, { status: 400 });
     }
 
-    if (!isTrialSubscription(user.subscription?.plan, user.subscription?.status)) {
+    const sourceFilter = buildSourceSubscriptionFilter({
+      originalUserId: user.originalUserId,
+      fallbackId: user._id,
+      email: user.email,
+    });
+
+    let sourceSubscriptions: Awaited<ReturnType<typeof listSourceSubscriptions>> = [];
+    try {
+      sourceSubscriptions = await listSourceSubscriptions(sourceFilter);
+    } catch (sourceErr) {
+      console.warn('Could not load source subscriptions for trial extension:', sourceErr);
+    }
+
+    const effectiveSourceSub = getEffectiveSubscription(sourceSubscriptions);
+    const sourceTrial =
+      effectiveSourceSub &&
+      isTrialSubscription(String(effectiveSourceSub.plan || ''), String(effectiveSourceSub.status || ''))
+        ? effectiveSourceSub
+        : sourceSubscriptions.find((sub) =>
+            isTrialSubscription(String(sub.plan || ''), String(sub.status || ''))
+          ) || null;
+    const sourceHasCurrentTrial =
+      !!effectiveSourceSub &&
+      isTrialSubscription(String(effectiveSourceSub.plan || ''), String(effectiveSourceSub.status || ''));
+
+    if (!isTrialSubscription(user.subscription?.plan, user.subscription?.status) && !sourceHasCurrentTrial) {
       return NextResponse.json(
         { error: 'Trial can only be extended for merchants on the trial plan.' },
         { status: 400 }
@@ -66,9 +96,8 @@ export async function POST(
     }
 
     const now = new Date();
-    const currentExpiry = user.subscription?.expiresAt
-      ? new Date(user.subscription.expiresAt)
-      : null;
+    const currentExpirySource = sourceTrial?.expiry_date || user.subscription?.expiresAt;
+    const currentExpiry = currentExpirySource ? new Date(currentExpirySource) : null;
     const baseDate =
       currentExpiry && !Number.isNaN(currentExpiry.getTime()) && currentExpiry > now
         ? currentExpiry
@@ -82,6 +111,8 @@ export async function POST(
           'subscription.plan': 'trial',
           'subscription.status': 'in_trial',
           'subscription.expiresAt': newEnd,
+          'subscription.amount': 0,
+          status: user.status === 'suspended' || user.status === 'blocked' ? user.status : 'active',
           updatedAt: now,
         },
       }
@@ -99,39 +130,47 @@ export async function POST(
         origObjectId = null;
       }
 
-      const idFilterConditions: Record<string, unknown>[] = [];
-      if (origObjectId) {
-        idFilterConditions.push({ user_id: origObjectId });
-        idFilterConditions.push({ user_id: origObjectId.toString() });
-      } else if (rawOrigId) {
-        idFilterConditions.push({ user_id: rawOrigId.toString() });
-      }
-      if (user.email) {
-        idFilterConditions.push({ email: user.email });
+      let keptId: ObjectId | string | null = sourceTrial?._id || null;
+
+      if (sourceTrial?._id) {
+        await sourceDb.collection(SOURCE_COLLECTIONS.SUBSCRIPTIONS).updateOne(
+          { _id: sourceTrial._id },
+          {
+            $set: {
+              user_id: origObjectId || rawOrigId,
+              email: user.email,
+              plan: 'trial',
+              status: 'in_trial',
+              amount: 0,
+              expiry_date: newEnd,
+              billing_cycle_end: newEnd,
+              next_billing_date: newEnd,
+              updated_at: now,
+            },
+          }
+        );
+      } else {
+        const insertResult = await sourceDb.collection(SOURCE_COLLECTIONS.SUBSCRIPTIONS).insertOne({
+          user_id: origObjectId || rawOrigId,
+          email: user.email,
+          plan: 'trial',
+          status: 'in_trial',
+          amount: 0,
+          expiry_date: newEnd,
+          billing_cycle_end: newEnd,
+          next_billing_date: newEnd,
+          created_at: now,
+          updated_at: now,
+        });
+        keptId = insertResult.insertedId;
       }
 
-      const subMatchFilter =
-        idFilterConditions.length > 0 ? { $or: idFilterConditions } : { email: user.email };
-
-      await sourceDb.collection(SOURCE_COLLECTIONS.SUBSCRIPTIONS).updateOne(
-        subMatchFilter,
-        {
-          $set: {
-            user_id: origObjectId || rawOrigId,
-            email: user.email,
-            plan: 'trial',
-            status: 'in_trial',
-            expiry_date: newEnd,
-            billing_cycle_end: newEnd,
-            next_billing_date: newEnd,
-            updated_at: now,
-          },
-          $setOnInsert: {
-            created_at: now,
-          },
-        },
-        { upsert: true }
-      );
+      await cancelSupersededSourceSubscriptions({
+        filter: sourceFilter,
+        keepId: keptId,
+        reason: 'Superseded by extended trial',
+        now,
+      });
     } catch (sourceErr) {
       console.warn('Could not sync trial extension to source DB:', sourceErr);
     }

@@ -12,6 +12,12 @@ import {
   type BillingCycle,
 } from '@/lib/subscriptions';
 import { formatDisplayDate } from '@/lib/format-date';
+import {
+  buildSourceSubscriptionFilter,
+  cancelSupersededSourceSubscriptions,
+  listSourceSubscriptions,
+  pickSourceSubscriptionForUpdate,
+} from '@/lib/admin/source-subscriptions';
 import { ObjectId } from 'mongodb';
 
 export async function POST(
@@ -102,42 +108,48 @@ export async function POST(
         origObjectId = null;
       }
 
-      const idFilterConditions: Record<string, unknown>[] = [];
-      if (origObjectId) {
-        idFilterConditions.push({ user_id: origObjectId });
-        idFilterConditions.push({ user_id: origObjectId.toString() });
-      } else if (rawOrigId) {
-        idFilterConditions.push({ user_id: rawOrigId.toString() });
-      }
-      if (user.email) {
-        idFilterConditions.push({ email: user.email });
+      const subMatchFilter = buildSourceSubscriptionFilter({
+        originalUserId: user.originalUserId,
+        fallbackId: user._id,
+        email: user.email,
+      });
+      const sourceSubscriptions = await listSourceSubscriptions(subMatchFilter);
+      const targetSub = pickSourceSubscriptionForUpdate(sourceSubscriptions, now);
+      const paidUpdate = {
+        user_id: origObjectId || rawOrigId,
+        email: user.email,
+        plan: 'pro',
+        status: 'active',
+        amount: amount,
+        billing_cycle: billingCycle,
+        expiry_date: newEnd,
+        billing_cycle_start: now,
+        billing_cycle_end: newEnd,
+        activated_date: now,
+        next_billing_date: newEnd,
+        updated_at: now,
+      };
+
+      let keptId: ObjectId | string | null = targetSub?._id || null;
+      if (targetSub?._id) {
+        await sourceDb.collection(SOURCE_COLLECTIONS.SUBSCRIPTIONS).updateOne(
+          { _id: targetSub._id },
+          { $set: paidUpdate }
+        );
+      } else {
+        const insertResult = await sourceDb.collection(SOURCE_COLLECTIONS.SUBSCRIPTIONS).insertOne({
+          ...paidUpdate,
+          created_at: now,
+        });
+        keptId = insertResult.insertedId;
       }
 
-      const subMatchFilter = idFilterConditions.length > 0 ? { $or: idFilterConditions } : { email: user.email };
-
-      await sourceDb.collection(SOURCE_COLLECTIONS.SUBSCRIPTIONS).updateOne(
-        subMatchFilter,
-        {
-          $set: {
-            user_id: origObjectId || rawOrigId,
-            email: user.email,
-            plan: 'pro',
-            status: 'active',
-            amount: amount,
-            billing_cycle: billingCycle,
-            expiry_date: newEnd,
-            billing_cycle_start: now,
-            billing_cycle_end: newEnd,
-            activated_date: now,
-            next_billing_date: newEnd,
-            updated_at: now,
-          },
-          $setOnInsert: {
-            created_at: now,
-          },
-        },
-        { upsert: true }
-      );
+      await cancelSupersededSourceSubscriptions({
+        filter: subMatchFilter,
+        keepId: keptId,
+        reason: 'Superseded by paid plan activation',
+        now,
+      });
 
       const userMatchConditions: Record<string, unknown>[] = [];
       if (origObjectId) {
