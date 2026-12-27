@@ -28,6 +28,8 @@ import {
   Send,
   X,
   CalendarPlus,
+  UserRound,
+  Plus,
 } from 'lucide-react';
 import {
   addDays,
@@ -76,10 +78,11 @@ interface User {
   totalTransactions: number;
   lastActivity?: string;
   createdAt: string;
+  salesPerson?: string;
   comments?: UserComment[];
 }
 
-type SortField = 'lastActivity' | 'name' | 'shopName' | 'expiry' | 'revenue' | 'orders' | 'createdAt';
+type SortField = 'lastActivity' | 'name' | 'shopName' | 'expiry' | 'revenue' | 'orders' | 'createdAt' | 'salesPerson';
 
 const DEFAULT_PAID_CYCLE: BillingCycle = '6month';
 
@@ -94,6 +97,11 @@ export default function UsersManagementPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [planFilter, setPlanFilter] = useState('all');
   const [subStateFilter, setSubStateFilter] = useState('all');
+  const [salesPersonFilter, setSalesPersonFilter] = useState('all');
+  const [salesPersons, setSalesPersons] = useState<string[]>([]);
+  const [newSalesPersonName, setNewSalesPersonName] = useState('');
+  const [addingSalesPerson, setAddingSalesPerson] = useState(false);
+  const [assigningSalesPersonId, setAssigningSalesPersonId] = useState<string | null>(null);
   const initializedFromUrl = useRef(false);
 
   // Sorting State - Default: Last Activity Recent on top
@@ -140,11 +148,13 @@ export default function UsersManagementPage() {
     const urlStatus = params.get('status');
     const urlPlan = params.get('plan');
     const urlSubState = params.get('subState');
+    const urlSalesPerson = params.get('salesPerson');
     const urlSearch = params.get('search');
 
     if (urlStatus) setStatusFilter(urlStatus);
     if (urlPlan) setPlanFilter(urlPlan);
     if (urlSubState) setSubStateFilter(urlSubState);
+    if (urlSalesPerson) setSalesPersonFilter(urlSalesPerson);
     if (urlSearch) {
       setSearchInput(urlSearch);
       setSearch(urlSearch);
@@ -172,6 +182,7 @@ export default function UsersManagementPage() {
       if (statusFilter !== 'all') query.set('status', statusFilter);
       if (planFilter !== 'all') query.set('plan', planFilter);
       if (subStateFilter !== 'all') query.set('subState', subStateFilter);
+      if (salesPersonFilter !== 'all') query.set('salesPerson', salesPersonFilter);
       query.set('sortBy', sortBy);
       query.set('sortOrder', sortOrder);
       query.set('page', page.toString());
@@ -192,15 +203,31 @@ export default function UsersManagementPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, planFilter, subStateFilter, sortBy, sortOrder, page, limit]);
+  }, [search, statusFilter, planFilter, subStateFilter, salesPersonFilter, sortBy, sortOrder, page, limit]);
+
+  const fetchSalesPersons = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/sales-persons');
+      const data = await res.json();
+      if (data.success) {
+        setSalesPersons(data.salesPersons || []);
+      }
+    } catch (err) {
+      console.error('Failed to fetch sales persons:', err);
+    }
+  }, []);
 
   useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
 
   useEffect(() => {
+    fetchSalesPersons();
+  }, [fetchSalesPersons]);
+
+  useEffect(() => {
     setSelectedIds(new Set());
-  }, [page, search, statusFilter, planFilter, subStateFilter, sortBy, sortOrder]);
+  }, [page, search, statusFilter, planFilter, subStateFilter, salesPersonFilter, sortBy, sortOrder]);
 
   // Reset to Page 1 when filters change
   const handleFilterChange = (setter: (val: any) => void, val: any) => {
@@ -217,6 +244,66 @@ export default function UsersManagementPage() {
       setSortOrder('desc');
     }
     setPage(1);
+  };
+
+  const handleAddSalesPerson = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const name = newSalesPersonName.trim();
+    if (!name || addingSalesPerson) return;
+
+    setAddingSalesPerson(true);
+    try {
+      const res = await fetch('/api/admin/sales-persons', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSalesPersons(data.salesPersons || []);
+        setNewSalesPersonName('');
+        setActionSuccess(data.message || `${name} added to the sales person list.`);
+        setTimeout(() => setActionSuccess(''), 3500);
+      } else {
+        alert(data.error || 'Could not add sales person.');
+      }
+    } catch (err) {
+      console.error('Add sales person failed:', err);
+      alert('Could not add sales person.');
+    } finally {
+      setAddingSalesPerson(false);
+    }
+  };
+
+  const handleAssignSalesPerson = async (user: User, salesPerson: string) => {
+    setAssigningSalesPersonId(user._id);
+    try {
+      const res = await fetch(`/api/admin/users/${user._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ salesPerson }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setUsers((prev) =>
+          prev.map((item) =>
+            item._id === user._id ? { ...item, salesPerson: data.salesPerson || '' } : item
+          )
+        );
+        setActionSuccess(data.message);
+        setTimeout(() => setActionSuccess(''), 3500);
+        if (salesPersonFilter !== 'all') {
+          fetchUsers();
+        }
+      } else {
+        alert(data.error || 'Could not update sales person.');
+      }
+    } catch (err) {
+      console.error('Sales person update failed:', err);
+      alert('Could not update sales person.');
+    } finally {
+      setAssigningSalesPersonId(null);
+    }
   };
 
   // Block / Suspend / Unblock merchant
@@ -528,7 +615,7 @@ export default function UsersManagementPage() {
 
   const startIndex = (page - 1) * limit + 1;
   const endIndex = Math.min(page * limit, totalUsers);
-  const columnCount = 11;
+  const columnCount = 12;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto font-sans">
@@ -585,12 +672,14 @@ export default function UsersManagementPage() {
                         ? 'Store Revenue'
                         : sortBy === 'orders'
                           ? 'Total Orders'
-                          : sortBy}
+                          : sortBy === 'salesPerson'
+                            ? 'Sales Person'
+                            : sortBy}
             </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {/* Search Bar */}
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -644,7 +733,44 @@ export default function UsersManagementPage() {
               <option value="expired">Expired Subscriptions</option>
             </select>
           </div>
+
+          <div>
+            <select
+              value={salesPersonFilter}
+              onChange={(e) => handleFilterChange(setSalesPersonFilter, e.target.value)}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer font-medium"
+            >
+              <option value="all">All Sales Persons</option>
+              <option value="unassigned">Unassigned</option>
+              {salesPersons.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
+
+        <form onSubmit={handleAddSalesPerson} className="flex flex-col sm:flex-row gap-2 pt-1">
+          <div className="relative flex-1">
+            <UserRound className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={newSalesPersonName}
+              onChange={(e) => setNewSalesPersonName(e.target.value)}
+              placeholder="Add a sales person to the dropdown..."
+              className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 text-xs"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={!newSalesPersonName.trim() || addingSalesPerson}
+            className="px-3.5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 transition disabled:opacity-50"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{addingSalesPerson ? 'Adding...' : 'Add Sales Person'}</span>
+          </button>
+        </form>
       </div>
 
       {selectedIds.size > 0 && (
@@ -720,6 +846,13 @@ export default function UsersManagementPage() {
                   {renderSortIcon('expiry')}
                 </th>
                 <th className="py-3.5 px-5">Billing</th>
+                <th
+                  onClick={() => handleSort('salesPerson')}
+                  className="py-3.5 px-5 cursor-pointer hover:text-slate-900 transition"
+                >
+                  <span>Sales Person</span>
+                  {renderSortIcon('salesPerson')}
+                </th>
                 <th
                   onClick={() => handleSort('createdAt')}
                   className="py-3.5 px-5 cursor-pointer hover:text-slate-900 transition"
@@ -946,6 +1079,27 @@ export default function UsersManagementPage() {
                         ) : (
                           <span className="text-slate-400 text-[11px]">Free trial</span>
                         )}
+                      </td>
+
+                      {/* Sales Person (Referral) */}
+                      <td className="py-3.5 px-5">
+                        <select
+                          value={user.salesPerson || ''}
+                          disabled={assigningSalesPersonId === user._id}
+                          onChange={(e) => handleAssignSalesPerson(user, e.target.value)}
+                          className="w-full min-w-[130px] px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer disabled:opacity-50"
+                          title="Assign sales person referral"
+                        >
+                          <option value="">Unassigned</option>
+                          {salesPersons.map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                          {user.salesPerson && !salesPersons.includes(user.salesPerson) && (
+                            <option value={user.salesPerson}>{user.salesPerson}</option>
+                          )}
+                        </select>
                       </td>
 
                       {/* Created At */}

@@ -63,6 +63,8 @@ export const COLLECTIONS = {
   POTENTIAL_LEADS: 'potential_leads',
   MARKET_LEADS: 'market_leads',
   LEADS_BY_MARKET: 'leads_by_market',
+  /** Sales team members used as merchant referral sources */
+  SALES_PERSONS: 'sales_persons',
 } as const;
 
 export function toObjectId(id: string | ObjectId): ObjectId {

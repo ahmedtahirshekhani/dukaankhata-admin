@@ -17,6 +17,7 @@ import {
   X,
   MapPin,
   Globe,
+  UserRound,
 } from 'lucide-react';
 
 interface CurrentUser {
@@ -52,6 +53,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const navItems = [
     { label: 'Executive Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { label: 'Users & Subscriptions', href: '/dashboard/users', icon: Users },
+    { label: 'Sales Persons', href: '/dashboard/sales-persons', icon: UserRound },
     { label: 'Potential Leads by Visit', href: '/dashboard/potential-leads', icon: MapPin },
     { label: 'Potential Leads by Scraping', href: '/dashboard/market-leads', icon: Globe },
     { label: 'WhatsApp Broadcast & QR', href: '/dashboard/whatsapp', icon: MessageSquare },
@@ -156,6 +158,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">
               {pathname === '/dashboard' && 'Executive Analytics'}
               {pathname === '/dashboard/users' && 'Users & Subscriptions Directory'}
+              {pathname === '/dashboard/sales-persons' && 'Sales Person Referrals'}
               {pathname === '/dashboard/potential-leads' && 'Potential Leads by Visit'}
               {pathname === '/dashboard/market-leads' && 'Potential Leads by Scraping'}
               {pathname === '/dashboard/whatsapp' && 'WhatsApp Broadcast & QR Center'}

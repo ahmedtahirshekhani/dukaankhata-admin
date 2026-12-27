@@ -251,6 +251,7 @@ async function main() {
               lastLogin: user.lastLogin ? new Date(user.lastLogin) : null,
               lastActivity: lastActivityDate ? new Date(lastActivityDate) : null,
               createdAt: user.created_at ? new Date(user.created_at) : new Date(),
+              salesPerson: '',
               updatedAt: new Date(),
               migratedAt: new Date(),
               sourceDb: SOURCE_DB,

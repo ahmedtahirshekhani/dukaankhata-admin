@@ -1,6 +1,6 @@
 import { COLLECTIONS } from '@/lib/db/mongodb';
 
-export type UsersSortField = 'lastActivity' | 'name' | 'shopName' | 'expiry' | 'revenue' | 'orders' | 'createdAt' | 'lastWaMessageSentAt';
+export type UsersSortField = 'lastActivity' | 'name' | 'shopName' | 'expiry' | 'revenue' | 'orders' | 'createdAt' | 'lastWaMessageSentAt' | 'salesPerson';
 
 export interface UsersQueryParams {
   search: string;
@@ -8,6 +8,7 @@ export interface UsersQueryParams {
   plan: string;
   subState: string;
   role: string;
+  salesPerson: string;
   sortBy: UsersSortField;
   sortOrder: 'asc' | 'desc';
   page: number;
@@ -23,6 +24,7 @@ const SORT_FIELD_MAP: Record<UsersSortField, string> = {
   orders: 'totalTransactions',
   createdAt: 'createdAt',
   lastWaMessageSentAt: 'lastWaMessageSentAt',
+  salesPerson: 'salesPerson',
 };
 
 /**
@@ -31,7 +33,7 @@ const SORT_FIELD_MAP: Record<UsersSortField, string> = {
  * Only looks up whatsapp_logs for live last-sent data.
  */
 export function buildUsersListPipeline(params: UsersQueryParams, now: Date) {
-  const { search, status, plan, subState, role, sortBy, sortOrder, page, limit } = params;
+  const { search, status, plan, subState, role, salesPerson, sortBy, sortOrder, page, limit } = params;
   const skip = (page - 1) * limit;
   const sortField = SORT_FIELD_MAP[sortBy] || 'lastActivity';
   const sortDirection = sortOrder === 'asc' ? 1 : -1;
@@ -71,6 +73,9 @@ export function buildUsersListPipeline(params: UsersQueryParams, now: Date) {
       createdAt: {
         $ifNull: ['$createdAt', now],
       },
+      salesPerson: {
+        $ifNull: ['$salesPerson', ''],
+      },
     },
   });
 
@@ -90,8 +95,17 @@ export function buildUsersListPipeline(params: UsersQueryParams, now: Date) {
         { 'shops.name': regex },
         { 'shops.ownerName': regex },
         { 'comments.text': regex },
+        { salesPerson: regex },
       ],
     });
+  }
+
+  if (salesPerson === 'unassigned') {
+    extraFilters.push({
+      $or: [{ salesPerson: '' }, { salesPerson: null }, { salesPerson: { $exists: false } }],
+    });
+  } else if (salesPerson && salesPerson !== 'all') {
+    extraFilters.push({ salesPerson });
   }
 
   const planKey = plan.toLowerCase();
@@ -266,6 +280,7 @@ export function buildUsersListPipeline(params: UsersQueryParams, now: Date) {
               lastActivity: 1,
               lastWaMessageSentAt: 1,
               createdAt: 1,
+              salesPerson: { $ifNull: ['$salesPerson', ''] },
               comments: { $ifNull: ['$comments', []] },
             },
           },
@@ -288,6 +303,7 @@ export function parseUsersQueryParams(searchParams: URLSearchParams): UsersQuery
     'orders',
     'createdAt',
     'lastWaMessageSentAt',
+    'salesPerson',
   ];
 
   return {
@@ -296,6 +312,7 @@ export function parseUsersQueryParams(searchParams: URLSearchParams): UsersQuery
     plan: searchParams.get('plan') || 'all',
     subState: searchParams.get('subState') || 'all',
     role: searchParams.get('role') || 'all',
+    salesPerson: searchParams.get('salesPerson') || 'all',
     sortBy: allowedSortFields.includes(sortByParam as UsersSortField)
       ? (sortByParam as UsersSortField)
       : 'lastActivity',

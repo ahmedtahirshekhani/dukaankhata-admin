@@ -13,6 +13,7 @@ import {
   Globe,
   MapPin,
   MessageSquare,
+  UserRound,
 } from 'lucide-react';
 
 interface Stats {
@@ -246,6 +247,17 @@ export default function DashboardOverviewPage() {
             >
               <span>Renew Merchant Subscriptions</span>
               <ArrowUpRight className="w-4 h-4 text-sky-600" />
+            </Link>
+
+            <Link
+              href="/dashboard/sales-persons"
+              className="w-full flex items-center justify-between p-3.5 bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200/80 rounded-xl transition text-xs font-semibold text-emerald-800"
+            >
+              <span className="flex items-center space-x-2">
+                <UserRound className="w-4 h-4 text-emerald-600" />
+                <span>Sales Person Monthly Sales</span>
+              </span>
+              <ArrowUpRight className="w-4 h-4 text-emerald-600" />
             </Link>
 
             <Link

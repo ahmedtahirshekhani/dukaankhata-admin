@@ -3,6 +3,7 @@ import { getDatabase, COLLECTIONS, toObjectId } from '@/lib/db/mongodb';
 import { cookies } from 'next/headers';
 import { verifyToken } from '@/lib/auth';
 import { ObjectId } from 'mongodb';
+import { findSalesPersonByName, normalizeSalesPersonName } from '@/lib/admin/sales-persons';
 
 async function checkAdmin() {
   const cookieStore = await cookies();
@@ -50,6 +51,22 @@ export async function PATCH(
       userUpdate.role = body.role;
     }
 
+    if (Object.prototype.hasOwnProperty.call(body, 'salesPerson')) {
+      const requested = normalizeSalesPersonName(body.salesPerson);
+      if (!requested) {
+        userUpdate.salesPerson = '';
+      } else {
+        const salesPerson = await findSalesPersonByName(requested);
+        if (!salesPerson) {
+          return NextResponse.json(
+            { error: 'Choose a sales person from the list, or add a new one first.' },
+            { status: 400 }
+          );
+        }
+        userUpdate.salesPerson = salesPerson.name;
+      }
+    }
+
     // Update subscription status based on user status change
     if (body.status === 'suspended' || body.status === 'blocked') {
       userUpdate['subscription.status'] = 'login_blocked';
@@ -85,9 +102,15 @@ export async function PATCH(
       }
     }
 
+    const assignedSalesPerson = Object.prototype.hasOwnProperty.call(body, 'salesPerson');
     return NextResponse.json({
       success: true,
-      message: `User status updated to ${body.status || 'updated'} and subscription synchronized.`,
+      salesPerson: assignedSalesPerson ? userUpdate.salesPerson : user.salesPerson || '',
+      message: assignedSalesPerson
+        ? userUpdate.salesPerson
+          ? `Sales person set to ${userUpdate.salesPerson} for ${user.name}.`
+          : `Sales person cleared for ${user.name}.`
+        : `User status updated to ${body.status || 'updated'} and subscription synchronized.`,
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
