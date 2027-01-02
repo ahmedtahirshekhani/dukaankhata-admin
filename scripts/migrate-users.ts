@@ -15,6 +15,7 @@ import { MongoClient, ObjectId } from 'mongodb';
 import { config } from 'dotenv';
 import { resolve } from 'path';
 import { buildUserShopsMap } from '../src/lib/admin/resolve-user-shops';
+import { resolveLastActivityDate } from '../src/lib/admin/resolve-last-activity';
 import { getEffectiveSubscription, normalizeBillingCycle } from '../src/lib/subscriptions';
 
 config({ path: resolve(__dirname, '..', '.env') });
@@ -111,6 +112,7 @@ async function main() {
               _id: { $toString: '$user_id' },
               totalOrders: { $sum: 1 },
               totalRevenue: { $sum: { $ifNull: ['$total_amount', '$amount', 0] } },
+              lastOrderAt: { $max: { $ifNull: ['$created_at', '$createdAt'] } },
             },
           },
         ]).toArray(),
@@ -163,12 +165,13 @@ async function main() {
       }
     }
 
-    const orderStatMap = new Map<string, { totalOrders: number; totalRevenue: number }>();
+    const orderStatMap = new Map<string, { totalOrders: number; totalRevenue: number; lastOrderAt: Date | null }>();
     for (const stat of orderStats) {
       if (stat._id) {
         orderStatMap.set(stat._id.toString(), {
           totalOrders: stat.totalOrders || 0,
           totalRevenue: stat.totalRevenue || 0,
+          lastOrderAt: stat.lastOrderAt ? new Date(stat.lastOrderAt) : null,
         });
       }
     }
@@ -196,14 +199,12 @@ async function main() {
         : undefined;
       const userSubs = subMap.get(userIdStr) || (userEmail ? subMap.get(userEmail) : []) || [];
       const effectiveSub = getEffectiveSubscription(userSubs);
-      const orderStat = orderStatMap.get(userIdStr) || { totalOrders: 0, totalRevenue: 0 };
+      const orderStat = orderStatMap.get(userIdStr) || { totalOrders: 0, totalRevenue: 0, lastOrderAt: null };
 
       const resolvedPhone =
         user.phone || shopDoc?.company_phone || shopDoc?.phone || shopDoc?.mobile || '';
 
-      const lastActivityDate =
-        user.lastLogin || user.user_last_updated_at || user.updated_at ||
-        user.created_at || user.createdAt || null;
+      const lastActivityDate = resolveLastActivityDate(user, [orderStat.lastOrderAt]);
 
       const subPlan = effectiveSub?.plan || user.subscription?.plan || 'trial';
       const subStat = effectiveSub?.status || user.subscription?.status || 'in_trial';
@@ -249,7 +250,7 @@ async function main() {
                 lastMessageStatus: null,
               },
               lastLogin: user.lastLogin ? new Date(user.lastLogin) : null,
-              lastActivity: lastActivityDate ? new Date(lastActivityDate) : null,
+              lastActivity: lastActivityDate,
               createdAt: user.created_at ? new Date(user.created_at) : new Date(),
               salesPerson: '',
               updatedAt: new Date(),
@@ -272,8 +273,10 @@ async function main() {
         if (resolvedPhone) updateFields.phone = resolvedPhone;
         if (shopDoc?.address) updateFields.address = shopDoc.address;
         if (shopDoc?.city) updateFields.city = shopDoc.city;
-        if (lastActivityDate) updateFields.lastActivity = new Date(lastActivityDate);
+        if (user.status) updateFields.status = user.status;
+        if (lastActivityDate) updateFields.lastActivity = lastActivityDate;
         if (user.lastLogin) updateFields.lastLogin = new Date(user.lastLogin);
+        updateFields.migratedAt = new Date();
 
         const existingSubExpires = existingDoc.subscription?.expiresAt
           ? new Date(existingDoc.subscription.expiresAt).getTime()

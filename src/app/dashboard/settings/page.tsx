@@ -202,6 +202,7 @@ export default function SettingsPage() {
                 <li>Join user data with <strong>shops</strong>, <strong>subscriptions</strong>, and <strong>WhatsApp logs</strong></li>
                 <li>Flatten and upsert into Admin Portal's <strong>current_users</strong> collection</li>
                 <li>Safe to run multiple times — new users get inserted, existing ones get updated</li>
+                <li>Refresh last activity from the merchant's latest app usage, profile update, or order</li>
               </ul>
             </div>
           </div>

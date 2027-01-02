@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/admin/migrate-users",
+      "schedule": "0 4 * * *"
+    },
+    {
       "path": "/api/cron/whatsapp",
       "schedule": "0 5 * * *"
     }

@@ -5,8 +5,12 @@ import { getDatabase, COLLECTIONS } from '@/lib/db/mongodb';
 import { getSourceDatabase, SOURCE_COLLECTIONS } from '@/lib/db/source-mongodb';
 import { getEffectiveSubscription, normalizeBillingCycle } from '@/lib/subscriptions';
 import { buildUserShopsMap } from '@/lib/admin/resolve-user-shops';
+import { resolveLastActivityDate } from '@/lib/admin/resolve-last-activity';
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 /**
  * POST /api/admin/migrate-users
@@ -21,12 +25,20 @@ const CRON_SECRET = process.env.CRON_SECRET || '';
  * Cron URL: POST https://dukaankhata-admin.vercel.app/api/admin/migrate-users
  * Header:   x-cron-secret: <CRON_SECRET from .env>
  */
+export async function GET(request: Request) {
+  return POST(request);
+}
+
 export async function POST(request: Request) {
   try {
     let authorized = false;
 
     const cronSecret = request.headers.get('x-cron-secret');
-    if (CRON_SECRET && cronSecret === CRON_SECRET) {
+    const authHeader = request.headers.get('authorization');
+    if (
+      CRON_SECRET &&
+      (cronSecret === CRON_SECRET || authHeader === `Bearer ${CRON_SECRET}`)
+    ) {
       authorized = true;
     }
 
@@ -100,6 +112,7 @@ export async function POST(request: Request) {
                 _id: { $toString: '$user_id' },
                 totalOrders: { $sum: 1 },
                 totalRevenue: { $sum: { $ifNull: ['$total_amount', '$amount', 0] } },
+                lastOrderAt: { $max: { $ifNull: ['$created_at', '$createdAt'] } },
               },
             },
           ])
@@ -158,12 +171,13 @@ export async function POST(request: Request) {
       }
     }
 
-    const orderStatMap = new Map<string, { totalOrders: number; totalRevenue: number }>();
+    const orderStatMap = new Map<string, { totalOrders: number; totalRevenue: number; lastOrderAt: Date | null }>();
     for (const stat of orderStats) {
       if (stat._id) {
         orderStatMap.set(stat._id.toString(), {
           totalOrders: stat.totalOrders || 0,
           totalRevenue: stat.totalRevenue || 0,
+          lastOrderAt: stat.lastOrderAt ? new Date(stat.lastOrderAt) : null,
         });
       }
     }
@@ -189,14 +203,12 @@ export async function POST(request: Request) {
         : undefined;
       const userSubs = subMap.get(userIdStr) || (userEmail ? subMap.get(userEmail) : []) || [];
       const effectiveSub = getEffectiveSubscription(userSubs);
-      const orderStat = orderStatMap.get(userIdStr) || { totalOrders: 0, totalRevenue: 0 };
+      const orderStat = orderStatMap.get(userIdStr) || { totalOrders: 0, totalRevenue: 0, lastOrderAt: null };
 
       const resolvedPhone =
         user.phone || shopDoc?.company_phone || shopDoc?.phone || shopDoc?.mobile || '';
 
-      const lastActivityDate =
-        user.lastLogin || user.user_last_updated_at || user.updated_at ||
-        user.created_at || user.createdAt || null;
+      const lastActivityDate = resolveLastActivityDate(user, [orderStat.lastOrderAt]);
 
       const subPlan = effectiveSub?.plan || user.subscription?.plan || 'trial';
       const subStat = effectiveSub?.status || user.subscription?.status || 'in_trial';
@@ -242,7 +254,7 @@ export async function POST(request: Request) {
                 lastMessageStatus: null,
               },
               lastLogin: user.lastLogin ? new Date(user.lastLogin) : null,
-              lastActivity: lastActivityDate ? new Date(lastActivityDate) : null,
+              lastActivity: lastActivityDate,
               createdAt: user.created_at ? new Date(user.created_at) : new Date(),
               salesPerson: '',
               updatedAt: new Date(),
@@ -265,8 +277,10 @@ export async function POST(request: Request) {
         if (resolvedPhone) updateFields.phone = resolvedPhone;
         if (shopDoc?.address) updateFields.address = shopDoc.address;
         if (shopDoc?.city) updateFields.city = shopDoc.city;
-        if (lastActivityDate) updateFields.lastActivity = new Date(lastActivityDate);
+        if (user.status) updateFields.status = user.status;
+        if (lastActivityDate) updateFields.lastActivity = lastActivityDate;
         if (user.lastLogin) updateFields.lastLogin = new Date(user.lastLogin);
+        updateFields.migratedAt = new Date();
 
         const existingSubExpires = existingDoc.subscription?.expiresAt
           ? new Date(existingDoc.subscription.expiresAt).getTime()
